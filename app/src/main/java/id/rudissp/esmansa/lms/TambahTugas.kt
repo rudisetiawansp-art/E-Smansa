@@ -49,6 +49,7 @@ import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -80,10 +81,11 @@ import androidx.core.content.FileProvider
 import com.android.volley.Response
 import com.android.volley.toolbox.StringRequest
 import com.android.volley.toolbox.Volley
+import com.google.android.material.loadingindicator.LoadingIndicator
 import id.rudissp.esmansa.AppConstants
-import id.rudissp.esmansa.AppTheme
-import id.rudissp.esmansa.LoadingIndicator
+import id.rudissp.esmansa.ui.theme.AppTheme
 import id.rudissp.esmansa.R
+import id.rudissp.esmansa.loading.LoadingInd
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -784,11 +786,7 @@ fun TambahTugasScreen(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier.fillMaxSize()
                                 ) {
-                                    LoadingIndicator(
-                                        progress = { animatedProgress.value },
-                                        modifier = Modifier.size(46.dp),
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
+                                    LoadingInd()
                                 }
                             }
 

@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -73,9 +74,10 @@ import androidx.compose.ui.unit.dp
 import com.android.volley.Response
 import com.android.volley.toolbox.StringRequest
 import com.android.volley.toolbox.Volley
+import com.google.android.material.loadingindicator.LoadingIndicator
 import id.rudissp.esmansa.AppConstants
-import id.rudissp.esmansa.AppTheme
-import id.rudissp.esmansa.LoadingIndicator
+import id.rudissp.esmansa.ui.theme.AppTheme
+import id.rudissp.esmansa.loading.LoadingInd
 import org.json.JSONObject
 
 data class LmsModel(
@@ -348,7 +350,7 @@ fun LMSScreen(
                                     )
                                 }
                             } else {
-                                items(filteredList, key = { it.idTugas }) { item ->
+                                itemsIndexed(filteredList, key = { index, item -> "${item.idTugas}_$index" }) { _, item ->
                                     LmsCardItem(
                                         item = item,
                                         onClick = { onItemClick(item) }
@@ -622,11 +624,7 @@ fun ExpressiveLoadingView(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    LoadingIndicator(
-                        progress = { animatedProgress.value },
-                        modifier = Modifier.size(46.dp),
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    LoadingInd()
                 }
             }
 

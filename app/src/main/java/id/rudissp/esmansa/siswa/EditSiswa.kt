@@ -42,8 +42,8 @@ import com.android.volley.toolbox.JsonObjectRequest
 import com.android.volley.toolbox.StringRequest
 import com.android.volley.toolbox.Volley
 import id.rudissp.esmansa.AppConstants
-import id.rudissp.esmansa.AppTheme
-import id.rudissp.esmansa.LoadingIndicator
+import id.rudissp.esmansa.ui.theme.AppTheme
+import id.rudissp.esmansa.loading.LoadingInd
 import org.json.JSONObject
 import java.net.URLEncoder
 
@@ -908,11 +908,7 @@ fun EditSiswaScreen(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier.fillMaxSize()
                                 ) {
-                                    LoadingIndicator(
-                                        progress = { animatedProgress.value },
-                                        modifier = Modifier.size(48.dp),
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
+                                    LoadingInd()
                                 }
                             }
 

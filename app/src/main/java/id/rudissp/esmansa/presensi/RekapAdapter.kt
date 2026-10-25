@@ -33,10 +33,10 @@ class RekapPresensiAdapter(private val items: List<RekapPresensia>) :
         if (item.shift == "malam") {
             holder.txtKeterangan.text = "Piket"
 
-            val color = ContextCompat.getColor(holder.itemView.context, R.color.md_theme_tertiary_highContrast)
-            holder.txtKeterangan.setTextColor(color)
-            holder.txtMasuk.setTextColor(color)
-            holder.txtPulang.setTextColor(color)
+            // color = ContextCompat.getColor(holder.itemView.context, R.color.md_theme_tertiary_highContrast)
+            //holder.txtKeterangan.setTextColor(color)
+            //holder.txtMasuk.setTextColor(color)
+            //holder.txtPulang.setTextColor(color)
 
         } else{
             holder.txtKeterangan.text = item.jenis

@@ -38,8 +38,8 @@ import androidx.compose.ui.unit.dp
 import com.android.volley.Request
 import com.android.volley.toolbox.JsonObjectRequest
 import com.android.volley.toolbox.Volley
-import id.rudissp.esmansa.AppTheme
-import id.rudissp.esmansa.LoadingIndicator
+import id.rudissp.esmansa.ui.theme.AppTheme
+import id.rudissp.esmansa.loading.LoadingInd
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.time.LocalDate
@@ -360,7 +360,7 @@ fun KaldikScreen(
                             items(agendaHariIni) { agenda ->
                                 Surface(
                                     shape = RoundedCornerShape(16.dp),
-                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
@@ -376,12 +376,12 @@ fun KaldikScreen(
                                                 text = agenda.judul,
                                                 style = MaterialTheme.typography.titleSmall,
                                                 fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurface
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
                                             )
                                             Text(
                                                 text = agenda.waktu,
                                                 style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.primary,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
                                                 fontWeight = FontWeight.SemiBold
                                             )
                                         }
@@ -521,11 +521,7 @@ fun ExpressiveLoadingView(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    LoadingIndicator(
-                        progress = { animatedProgress.value },
-                        modifier = Modifier.size(46.dp),
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    LoadingInd()
                 }
             }
 

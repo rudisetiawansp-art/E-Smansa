@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -75,7 +76,7 @@ import com.android.volley.toolbox.StringRequest
 import com.android.volley.toolbox.Volley
 import com.bumptech.glide.Glide
 import id.rudissp.esmansa.AppConstants
-import id.rudissp.esmansa.AppTheme
+import id.rudissp.esmansa.ui.theme.AppTheme
 import org.json.JSONException
 import org.json.JSONObject
 import java.net.URLEncoder
@@ -592,7 +593,7 @@ fun DetailLMSScreen(
                                     )
                                 }
                             } else {
-                                items(listPengumpulan, key = { it.idUser }) { siswa ->
+                                itemsIndexed(listPengumpulan, key = { index, siswa -> "${siswa.idUser}_$index" }) { _, siswa ->
                                     Surface(
                                         shape = RoundedCornerShape(16.dp),
                                         color = if (siswa.isMengumpulkan) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f) else MaterialTheme.colorScheme.surfaceContainerLow,
@@ -663,7 +664,7 @@ fun DetailLMSScreen(
                                         )
                                     }
                                 } else {
-                                    items(listDiskusi, key = { it.idDiskusi }) { disk ->
+                                    itemsIndexed(listDiskusi, key = { index, disk -> "${disk.idDiskusi}_$index" }) { _, disk ->
                                         Surface(
                                             shape = RoundedCornerShape(16.dp),
                                             color = MaterialTheme.colorScheme.surfaceContainerHighest,

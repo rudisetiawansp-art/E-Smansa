@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -70,6 +71,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -119,8 +121,8 @@ import com.android.volley.toolbox.Volley
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
 import id.rudissp.esmansa.AppConstants
-import id.rudissp.esmansa.AppTheme
-import id.rudissp.esmansa.LoadingIndicator
+import id.rudissp.esmansa.ui.theme.AppTheme
+import id.rudissp.esmansa.loading.LoadingInd
 import org.json.JSONArray
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -1261,11 +1263,7 @@ fun ExpressiveLoadingView(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    LoadingIndicator(
-                        progress = { animatedProgress.value },
-                        modifier = Modifier.size(46.dp),
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    LoadingInd()
                 }
             }
 

@@ -62,7 +62,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import id.rudissp.esmansa.LoadingIndicator
+import com.google.android.material.loadingindicator.LoadingIndicator
+import id.rudissp.esmansa.loading.LoadingInd
+import id.rudissp.esmansa.ui.theme.AppTheme
 
 data class SubjectColorScheme(
     val containerColor: Color,
@@ -687,11 +689,7 @@ fun ExpressiveLoadingView(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    LoadingIndicator(
-                        progress = { animatedProgress.value },
-                        modifier = Modifier.size(46.dp),
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    LoadingInd()
                 }
             }
 
@@ -765,7 +763,7 @@ fun EmptyJadwalView(
 @androidx.compose.ui.tooling.preview.Preview(showBackground = true)
 @Composable
 fun JadwalHeroSummaryCardPreview() {
-    id.rudissp.esmansa.AppTheme {
+    AppTheme {
         val mockHari = listOf(
             HariModel("Senin", listOf(JadwalItemModel(1, "hadir", "Matematika", "X 1"), JadwalItemModel(2, "hadir", "Fisika", "X 1"))),
             HariModel("Selasa", listOf(JadwalItemModel(1, "kosong", "-", "-")))
@@ -781,17 +779,3 @@ fun JadwalHeroSummaryCardPreview() {
     }
 }
 
-@androidx.compose.ui.tooling.preview.Preview(showBackground = true)
-@Composable
-fun JadwalRowItemPreview() {
-    id.rudissp.esmansa.AppTheme {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            JadwalRowItem(
-                jadwal = JadwalItemModel(jamKe = 3, status = "hadir", mapel = "Matematika Lanjutan", infoBawah = "XII IPA 1")
-            )
-            JadwalRowItem(
-                jadwal = JadwalItemModel(jamKe = 4, status = "kosong", mapel = "-", infoBawah = "")
-            )
-        }
-    }
-}

@@ -86,5 +86,9 @@ object AppConstants {
 
     const val TAMBAH_DISKUSI = "${BASE_URL}tambah_diskusi.php"
 
+    const val JAMKBM = "${BASE_URL}jadwal/api_jam_kbm.php"
+
+    const val BUKUONLINE ="${BASE_URL}buku/api_buku.php"
+
 
 }

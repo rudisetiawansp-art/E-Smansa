@@ -51,9 +51,10 @@ import androidx.compose.ui.unit.sp
 import com.android.volley.Request
 import com.android.volley.toolbox.JsonObjectRequest
 import com.android.volley.toolbox.Volley
+import com.google.android.material.loadingindicator.LoadingIndicator
 import id.rudissp.esmansa.AppConstants
-import id.rudissp.esmansa.AppTheme
-import id.rudissp.esmansa.LoadingIndicator
+import id.rudissp.esmansa.ui.theme.AppTheme
+import id.rudissp.esmansa.loading.LoadingInd
 import org.json.JSONException
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -597,11 +598,7 @@ fun ExpressiveLoadingView(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    LoadingIndicator(
-                        progress = { animatedProgress.value },
-                        modifier = Modifier.size(46.dp),
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    LoadingInd()
                 }
             }
 

@@ -36,10 +36,10 @@ class RekapHarianAdapter(private val items: List<RekapHarianModel>) :
         if (item.shift == "malam") {
             holder.jenis.text = "Piket"
 
-            val color = ContextCompat.getColor(holder.itemView.context, R.color.md_theme_tertiary_highContrast)
-            holder.jenis.setTextColor(color)
-            holder.masuk.setTextColor(color)
-            holder.pulang.setTextColor(color)
+            //val color = ContextCompat.getColor(holder.itemView.context, R.color.md_theme_tertiary_highContrast)
+            //holder.jenis.setTextColor(color)
+            //holder.masuk.setTextColor(color)
+            //holder.pulang.setTextColor(color)
 
         } else{
             holder.jenis.text = item.jenis

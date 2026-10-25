@@ -47,7 +47,7 @@ import com.android.volley.toolbox.Volley
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
 import id.rudissp.esmansa.AppConstants
-import id.rudissp.esmansa.AppTheme
+import id.rudissp.esmansa.ui.theme.AppTheme
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ExecutorService

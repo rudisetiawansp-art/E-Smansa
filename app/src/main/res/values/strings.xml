@@ -130,6 +130,8 @@
         <item>Materi</item>
     </string-array>
     <string name="title_activity_guru_wali">GuruWali</string>
+    <string name="title_activity_perpus">Perpus</string>
+    <string name="title_activity_baca_buku">BacaBuku</string>
 
 
 </resources>

@@ -15,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -41,7 +42,7 @@ import com.android.volley.toolbox.StringRequest
 import com.android.volley.toolbox.Volley
 import com.bumptech.glide.Glide
 import id.rudissp.esmansa.AppConstants
-import id.rudissp.esmansa.AppTheme
+import id.rudissp.esmansa.ui.theme.AppTheme
 import org.json.JSONArray
 
 data class SppdModel(
@@ -397,7 +398,7 @@ fun SPPDScreen(
                                 SPPDHeroSummaryCard(sppdList = sppdList)
                             }
 
-                            items(sppdList, key = { it.id }) { sppd ->
+                            itemsIndexed(sppdList, key = { index, sppd -> "${sppd.id}_$index" }) { _, sppd ->
                                 // Expressive card elevation & shape
                                 Card(
                                     shape = RoundedCornerShape(28.dp),
