@@ -23,7 +23,7 @@ object AppConstants {
     const val API_JADWAL_KELAS = "${BASE_URL}api_jadwal_kelas.php"
     const val LIST_GURU = "${BASE_URL}get_guru_list.php"
     const val CEK_APP_VERSION = "${BASE_URL}cek_version.php"
-    const val GET_SEMUA_USER = "${BASE_URL}get_semua_user.php"
+    const val GET_SEMUA_USER = "${BASE_URL}api/get_semua_user.php"
     const val GET_USER_DETAIL = "${BASE_URL}get_user_detail.php"
     const val UPDATE_USER = "${BASE_URL}update_user.php"
     const val TAMBAH_USER = "${BASE_URL}tambah_user.php"
@@ -43,21 +43,26 @@ object AppConstants {
     const val HAPUS_METU = "${BASE_URL}hapus_metu.php"
     const val EDIT_METU = "${BASE_URL}edit_metu.php"
 
+    // IZINV2
+    const val GET_IZINV2 = "${BASE_URL}api/izinv2_get.php"
+    const val SAVE_IZINV2 = "${BASE_URL}api/izinv2_simpan.php"
+    const val EDIT_IZINV2 = "${BASE_URL}api/izinv2_edit.php"
+    const val HAPUS_IZINV2 = "${BASE_URL}api/izinv2_hapus.php"
+    const val GET_SISWA_IZINV2 = "${BASE_URL}api/izinv2_get_siswa.php"
+
     const val TAMBH_SPPD = "${BASE_URL}tambah_sppd.php"
     const val GET_SPPD = "${BASE_URL}get_sppd.php"
     const val HAPUS_SPPD = "${BASE_URL}hapus_sppd.php"
     const val EDIT_SPPD = "${BASE_URL}edit_sppd.php"
 
     //GURUWALI
-    const val GETSISWABYWALI = "${BASE_URL}get_siswa_by_wali.php"
-    const val GETSISWABYWAKEL = "${BASE_URL}get_siswa_by_wakel.php"
-    const val TAMBAH_JURNALGW = "${BASE_URL}tambah_jurnalgw.php"
-    const val GET_JURNALGW = "${BASE_URL}get_jurnalgw_by_wali.php"
-    const val DELETE_JURNALGW = "${BASE_URL}hapus_jurnalgw.php"
+    const val GETSISWABYWALI = "${BASE_URL}api/get_siswa_by_wali.php"
+    const val GETSISWABYWAKEL = "${BASE_URL}api/get_siswa_by_wakel.php"
+    const val TAMBAH_JURNALGW = "${BASE_URL}api/jurnalgw_tambah.php"
+    const val GET_JURNALGW = "${BASE_URL}api/jurnalgw_get_by_wali.php"
+    const val EIDT_JURNALGW = "${BASE_URL}api/jurnalgw_edit.php"
+    const val DELETE_JURNALGW = "${BASE_URL}api/jurnalgw_hapus.php"
 
-    const val TAMBAH_LAPORAN = "${BASE_URL}tambah_lap_gw.php"
-    const val GET_LAPORAN = "${BASE_URL}get_lap_gw.php"
-    const val DELETE_LAPORAN = "${BASE_URL}hapus_laporan.php"
 
 
     const val TAMBAH_PIKET = "${BASE_URL}simpan_piket.php"

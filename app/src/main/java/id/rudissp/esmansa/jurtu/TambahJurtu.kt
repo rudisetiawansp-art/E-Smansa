@@ -1,6 +1,7 @@
 package id.rudissp.esmansa.jurtu
 
 import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Bitmap
@@ -8,216 +9,120 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.util.Base64
-import android.view.View
-import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Update
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import coil3.compose.SubcomposeAsyncImage
 import com.android.volley.DefaultRetryPolicy
 import com.android.volley.toolbox.StringRequest
 import com.android.volley.toolbox.Volley
-import com.bumptech.glide.Glide
-import com.google.android.material.timepicker.MaterialTimePicker
-import com.google.android.material.timepicker.TimeFormat
 import id.rudissp.esmansa.AppConstants
-import id.rudissp.esmansa.R
-import id.rudissp.esmansa.databinding.ActivityTambahJurtuBinding
-import id.rudissp.esmansa.sppd.SPPDActivity
+import id.rudissp.esmansa.ui.theme.AppTheme
 import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
+import java.util.*
 
-class TambahJurtu : AppCompatActivity() {
+class TambahJurtu : ComponentActivity() {
 
-    private lateinit var binding: ActivityTambahJurtuBinding
-    lateinit var prefs: SharedPreferences
-    lateinit var idz: String
-    lateinit var nama: String
-
+    private lateinit var prefs: SharedPreferences
+    private var jurnalId: String = ""
+    private var nama: String = ""
     private var selectedPhotoUri: Uri? = null
     private var selectedBitmap: Bitmap? = null
-    private val calendar = Calendar.getInstance()
-
-    private val pickImageLauncher = registerForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { uri ->
-        if (uri != null) {
-            selectedPhotoUri = uri
-            selectedBitmap = null
-            binding.fotoJurtu.setImageURI(uri)
-            binding.fotoJurtu.visibility = View.VISIBLE
-        }
-    }
-
-    private val takePictureLauncher = registerForActivityResult(
-        ActivityResultContracts.TakePicturePreview()
-    ) { bitmap: Bitmap? ->
-        if (bitmap != null) {
-            selectedBitmap = bitmap
-            selectedPhotoUri = null
-            binding.fotoJurtu.setImageBitmap(bitmap)
-            binding.fotoJurtu.visibility = View.VISIBLE
-        }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         prefs = getSharedPreferences("PREFS", MODE_PRIVATE)
-        binding = ActivityTambahJurtuBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-
-        nama = prefs.getString("namalengkap", "").toString()
-
-
-        binding.toolbarnyaJurtu.setNavigationOnClickListener { finish() }
-
-        setupTanggalPicker()
+        nama = prefs.getString("namalengkap", "") ?: ""
 
         val mode = intent.getStringExtra("mode") ?: ""
-        if (mode == "editmode") {
-            binding.toolbarnyaJurtu.title = "Edit Jurnal"
-            binding.toolbarnyaJurtu.menu.findItem(R.id.menunya_update).isVisible = true
-            binding.toolbarnyaJurtu.menu.findItem(R.id.menunya_simpan).isVisible = false
+        val isEditMode = mode == "editmode"
 
-            idz = intent.getStringExtra("id") ?: ""
-            val namaz = intent.getStringExtra("nama") ?: ""
-            val tanggalz = intent.getStringExtra("tanggal") ?: ""
-            val jam1z = intent.getStringExtra("jam1") ?: ""
-            val jam2z = intent.getStringExtra("jam2") ?: ""
-            val rincianz = intent.getStringExtra("rincian") ?: ""
-            val fotoz = intent.getStringExtra("foto") ?: ""
+        jurnalId = intent.getStringExtra("id") ?: ""
+        val initTanggal = intent.getStringExtra("tanggal") ?: SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+        val initJam1 = intent.getStringExtra("jam1") ?: "08:00"
+        val initJam2 = intent.getStringExtra("jam2") ?: "10:00"
+        val initRincian = intent.getStringExtra("rincian") ?: ""
+        val initFoto = intent.getStringExtra("foto") ?: ""
 
-            binding.fotoJurtu.visibility = View.VISIBLE
-
-            binding.pilihtanggalJurtu.setText(tanggalz)
-            binding.jam1Jurtu.setText(jam1z)
-            binding.jam2Jurtu.setText(jam2z)
-            binding.rincianJurtu.setText(rincianz)
-            Glide.with(this)
-                .load("https://sman1sukorejo.sch.id/esmansa/$fotoz")
-                .into(binding.fotoJurtu)
-
-        } else {
-            binding.toolbarnyaJurtu.title = "Buat Jurnal Baru"
-            binding.toolbarnyaJurtu.menu.findItem(R.id.menunya_update).isVisible = false
-            binding.toolbarnyaJurtu.menu.findItem(R.id.menunya_simpan).isVisible = true
-
-            val currentDate = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-            binding.pilihtanggalJurtu.setText(currentDate)
-
-        }
-
-        binding.pilihFotoJurtu.setOnClickListener {
-            pickImageLauncher.launch("image/*")
-        }
-
-        binding.jam1Jurtu.setOnClickListener {
-            val picker = MaterialTimePicker.Builder()
-                .setTimeFormat(TimeFormat.CLOCK_24H)
-                .setHour(12)
-                .setMinute(0)
-                .setTitleText("Pilih Waktu")
-                .build()
-
-            picker.show(supportFragmentManager, "jam1_jurtu_picker")
-
-            picker.addOnPositiveButtonClickListener {
-                // Format angka agar selalu 2 digit (contoh: 08:05)
-                val formattedTime = String.format("%02d:%02d", picker.hour, picker.minute)
-                binding.jam1Jurtu.setText(formattedTime)
+        setContent {
+            AppTheme {
+                TambahJurtuScreen(
+                    isEditMode = isEditMode,
+                    initTanggal = initTanggal,
+                    initJam1 = initJam1,
+                    initJam2 = initJam2,
+                    initRincian = initRincian,
+                    initFoto = initFoto,
+                    selectedPhotoUri = selectedPhotoUri,
+                    selectedBitmap = selectedBitmap,
+                    onPhotoSelected = { uri ->
+                        selectedPhotoUri = uri
+                        selectedBitmap = null
+                    },
+                    onBitmapSelected = { bmp ->
+                        selectedBitmap = bmp
+                        selectedPhotoUri = null
+                    },
+                    onBackClick = { finish() },
+                    onSave = { tanggal, jam1, jam2, rincian ->
+                        submitData(tanggal, jam1, jam2, rincian)
+                    }
+                )
             }
-        }
-
-        binding.jam2Jurtu.setOnClickListener {
-            val picker = MaterialTimePicker.Builder()
-                .setTimeFormat(TimeFormat.CLOCK_24H)
-                .setHour(12)
-                .setMinute(0)
-                .setTitleText("Pilih Waktu")
-                .build()
-
-            picker.show(supportFragmentManager, "jam2_jurtu_picker")
-
-            picker.addOnPositiveButtonClickListener {
-                val formattedTime = String.format("%02d:%02d", picker.hour, picker.minute)
-                binding.jam2Jurtu.setText(formattedTime)
-            }
-        }
-
-        binding.kameraJurtu.setOnClickListener {
-            takePictureLauncher.launch(null)
-        }
-
-        binding.toolbarnyaJurtu.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                R.id.menunya_simpan -> {
-
-                    submitData()
-                    true
-                }
-
-                R.id.menunya_update -> {
-                    //edita()
-                    true
-                }
-
-                else -> false
-            }
-        }
-
-
-    }
-
-    private fun setupTanggalPicker() {
-        val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        binding.pilihtanggalJurtu.setOnClickListener {
-            val dpd = DatePickerDialog(
-                this,
-                { _, y, m, d ->
-                    calendar.set(y, m, d)
-                    binding.pilihtanggalJurtu.setText(dateFormat.format(calendar.time))
-                },
-                calendar.get(Calendar.YEAR),
-                calendar.get(Calendar.MONTH),
-                calendar.get(Calendar.DAY_OF_MONTH)
-            )
-            dpd.show()
         }
     }
 
-    private fun submitData() {
-        val tanggal = binding.pilihtanggalJurtu.text.toString().trim()
-        val jam1 = binding.jam1Jurtu.text.toString().trim()
-        val jam2 = binding.jam2Jurtu.text.toString().trim()
-        val keterangan = binding.rincianJurtu.text.toString().trim()
-
-        if (tanggal.isEmpty() || jam1.isEmpty() || jam2.isEmpty() || keterangan.isEmpty()) {
+    private fun submitData(tanggal: String, jam1: String, jam2: String, rincian: String) {
+        if (tanggal.isEmpty() || jam1.isEmpty() || jam2.isEmpty() || rincian.isEmpty()) {
             Toast.makeText(this, "Lengkapi semua data", Toast.LENGTH_SHORT).show()
             return
         }
 
         var fotoBase64 = ""
-
         try {
-            var bitmapToUpload: Bitmap? = null
-
-            if (selectedBitmap != null) {
-                bitmapToUpload = selectedBitmap
+            val bitmapToUpload = if (selectedBitmap != null) {
+                selectedBitmap
             } else if (selectedPhotoUri != null) {
-                bitmapToUpload = if (Build.VERSION.SDK_INT < 28) {
-                    android.provider.MediaStore.Images.Media.getBitmap(contentResolver, selectedPhotoUri)
+                if (Build.VERSION.SDK_INT < 28) {
+                    @Suppress("DEPRECATION")
+                    MediaStore.Images.Media.getBitmap(contentResolver, selectedPhotoUri)
                 } else {
                     val source = ImageDecoder.createSource(contentResolver, selectedPhotoUri!!)
                     ImageDecoder.decodeBitmap(source)
                 }
+            } else {
+                null
             }
-
 
             bitmapToUpload?.let { bmp ->
                 val stream = ByteArrayOutputStream()
@@ -230,33 +135,32 @@ class TambahJurtu : AppCompatActivity() {
             Toast.makeText(this, "Gagal memproses gambar", Toast.LENGTH_SHORT).show()
             return
         }
-        val progressDialog = showLoadingDialog("Mengunggah data...")
+
         val queue = Volley.newRequestQueue(this)
         val url = AppConstants.TAMBAH_JURTU
 
         val stringRequest = object : StringRequest(
             Method.POST, url,
             { _ ->
-                progressDialog.dismiss()
                 Toast.makeText(this, "Jurnal Kegiatan Berhasil Ditambahkan", Toast.LENGTH_LONG).show()
-                val intent = Intent(this, Jurtu::class.java)
-                startActivity(intent)
+                startActivity(Intent(this, Jurtu::class.java))
                 finish()
             },
             { error ->
-                progressDialog.dismiss()
                 Toast.makeText(this, "Error: ${error.message}", Toast.LENGTH_LONG).show()
             }
         ) {
             override fun getParams(): MutableMap<String, String> {
-                return mutableMapOf(
-                    "nama" to nama,
-                    "tanggal" to tanggal,
-                    "jam1" to jam1,
-                    "jam2" to jam2,
-                    "kegiatan" to keterangan,
-                    "foto" to fotoBase64
-                )
+                val params = HashMap<String, String>()
+                params["nama"] = nama
+                params["tanggal"] = tanggal
+                params["jam1"] = jam1
+                params["jam2"] = jam2
+                params["kegiatan"] = rincian
+                if (fotoBase64.isNotEmpty()) {
+                    params["foto"] = fotoBase64
+                }
+                return params
             }
         }
 
@@ -268,19 +172,256 @@ class TambahJurtu : AppCompatActivity() {
 
         queue.add(stringRequest)
     }
+}
 
-    private fun showLoadingDialog(message: String): AlertDialog {
-        val dialogView = layoutInflater.inflate(R.layout.dialog_loading, null)
-        val tvMessage = dialogView.findViewById<TextView>(R.id.tvMessage)
-        tvMessage.text = message
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TambahJurtuScreen(
+    isEditMode: Boolean,
+    initTanggal: String,
+    initJam1: String,
+    initJam2: String,
+    initRincian: String,
+    initFoto: String,
+    selectedPhotoUri: Uri?,
+    selectedBitmap: Bitmap?,
+    onPhotoSelected: (Uri) -> Unit,
+    onBitmapSelected: (Bitmap) -> Unit,
+    onBackClick: () -> Unit,
+    onSave: (String, String, String, String) -> Unit
+) {
+    val context = LocalContext.current
+    var tanggal by remember { mutableStateOf(initTanggal) }
+    var jam1 by remember { mutableStateOf(initJam1) }
+    var jam2 by remember { mutableStateOf(initJam2) }
+    var rincian by remember { mutableStateOf(initRincian) }
 
-        val dialog = AlertDialog.Builder(this)
-            .setView(dialogView)
-            .setCancelable(false)
-            .create()
+    val calendar = Calendar.getInstance()
+    val datePicker = DatePickerDialog(
+        context,
+        { _, year, month, dayOfMonth ->
+            calendar.set(year, month, dayOfMonth)
+            val format = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            tanggal = format.format(calendar.time)
+        },
+        calendar.get(Calendar.YEAR),
+        calendar.get(Calendar.MONTH),
+        calendar.get(Calendar.DAY_OF_MONTH)
+    )
 
-        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        dialog.show()
-        return dialog
+    val timePicker1 = TimePickerDialog(
+        context,
+        { _, hourOfDay, minute ->
+            jam1 = String.format("%02d:%02d", hourOfDay, minute)
+        },
+        8, 0, true
+    )
+
+    val timePicker2 = TimePickerDialog(
+        context,
+        { _, hourOfDay, minute ->
+            jam2 = String.format("%02d:%02d", hourOfDay, minute)
+        },
+        10, 0, true
+    )
+
+    val photoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            onPhotoSelected(uri)
+        }
+    }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicturePreview()
+    ) { bitmap ->
+        if (bitmap != null) {
+            onBitmapSelected(bitmap)
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = {
+                    Text(
+                        text = if (isEditMode) "Edit Jurnal" else "Buat Jurnal Baru",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBackClick) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Kembali")
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = {
+                            onSave(tanggal, jam1, jam2, rincian)
+                        }
+                    ) {
+                        Icon(
+                            imageVector = if (isEditMode) Icons.Default.Update else Icons.Default.Save,
+                            contentDescription = "Simpan"
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                )
+            )
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .background(MaterialTheme.colorScheme.surface)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            OutlinedTextField(
+                value = tanggal,
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("Tanggal") },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { datePicker.show() },
+                enabled = false,
+                colors = OutlinedTextFieldDefaults.colors(
+                    disabledTextColor = MaterialTheme.colorScheme.onSurface,
+                    disabledBorderColor = MaterialTheme.colorScheme.outline,
+                    disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                ),
+                trailingIcon = {
+                    IconButton(onClick = { datePicker.show() }) {
+                        Icon(Icons.Default.CalendarMonth, contentDescription = "Pilih Tanggal")
+                    }
+                }
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = jam1,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Mulai") },
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { timePicker1.show() },
+                    enabled = false,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        disabledTextColor = MaterialTheme.colorScheme.onSurface,
+                        disabledBorderColor = MaterialTheme.colorScheme.outline,
+                        disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    ),
+                    trailingIcon = {
+                        IconButton(onClick = { timePicker1.show() }) {
+                            Icon(Icons.Default.AccessTime, contentDescription = null)
+                        }
+                    }
+                )
+
+                Text("s.d.", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+
+                OutlinedTextField(
+                    value = jam2,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Selesai") },
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { timePicker2.show() },
+                    enabled = false,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        disabledTextColor = MaterialTheme.colorScheme.onSurface,
+                        disabledBorderColor = MaterialTheme.colorScheme.outline,
+                        disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    ),
+                    trailingIcon = {
+                        IconButton(onClick = { timePicker2.show() }) {
+                            Icon(Icons.Default.AccessTime, contentDescription = null)
+                        }
+                    }
+                )
+            }
+
+            OutlinedTextField(
+                value = rincian,
+                onValueChange = { rincian = it },
+                label = { Text("Rincian Kegiatan") },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 3
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = { photoLauncher.launch("image/*") },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Icon(Icons.Default.Image, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Pilih Foto")
+                }
+
+                Button(
+                    onClick = { cameraLauncher.launch(null) },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Icon(Icons.Default.CameraAlt, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Ambil Foto")
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(180.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center
+            ) {
+                if (selectedBitmap != null) {
+                    SubcomposeAsyncImage(
+                        model = selectedBitmap,
+                        contentDescription = "Preview Foto",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                } else if (selectedPhotoUri != null) {
+                    SubcomposeAsyncImage(
+                        model = selectedPhotoUri,
+                        contentDescription = "Preview Foto",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                } else if (isEditMode && initFoto.isNotEmpty()) {
+                    SubcomposeAsyncImage(
+                        model = AppConstants.BASE_URL + initFoto,
+                        contentDescription = "Foto Jurnal",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Text("Belum ada Foto dipilih", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(32.dp))
+        }
     }
 }

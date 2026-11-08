@@ -1,18 +1,12 @@
 package id.rudissp.esmansa.pantau
 
-import android.app.DatePickerDialog
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,16 +19,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.rounded.Cancel
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Monitor
-import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -51,10 +46,9 @@ import androidx.compose.ui.unit.sp
 import com.android.volley.Request
 import com.android.volley.toolbox.JsonObjectRequest
 import com.android.volley.toolbox.Volley
-import com.google.android.material.loadingindicator.LoadingIndicator
 import id.rudissp.esmansa.AppConstants
-import id.rudissp.esmansa.ui.theme.AppTheme
 import id.rudissp.esmansa.loading.LoadingInd
+import id.rudissp.esmansa.ui.theme.AppTheme
 import org.json.JSONException
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -145,7 +139,9 @@ class Pantau : ComponentActivity() {
                                     )
                                 )
                             }
-                            listDataDashboard.add(KelasModel(namaKelas, listJadwalSementara))
+                            if (!namaKelas.equals("Piket Lobi", ignoreCase = true)) {
+                                listDataDashboard.add(KelasModel(namaKelas, listJadwalSementara))
+                            }
                         }
                     } else {
                         Toast.makeText(this, "Gagal memuat data dari server", Toast.LENGTH_SHORT).show()
@@ -165,7 +161,17 @@ class Pantau : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+fun formatTanggalIndo(tanggal: String): String {
+    return try {
+        val inputFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        val date = inputFormat.parse(tanggal)
+        val outputFormat = SimpleDateFormat("d MMMM yyyy", Locale.forLanguageTag("id-ID"))
+        outputFormat.format(date!!)
+    } catch (_: Exception) {
+        tanggal
+    }
+}
+
 @Composable
 fun PantauScreen(
     listKelas: List<KelasModel>,
@@ -177,23 +183,33 @@ fun PantauScreen(
     onRefresh: () -> Unit,
     onDateChange: (String) -> Unit,
 ) {
-    val context = LocalContext.current
 
-    fun showDatePicker() {
-        val calendar = Calendar.getInstance()
-        DatePickerDialog(
-            context,
-            { _, year, month, dayOfMonth ->
-                val selected = String.format(Locale.getDefault(), "%04d-%02d-%02d", year, month + 1, dayOfMonth)
-                onDateChange(selected)
-            },
-            calendar.get(Calendar.YEAR),
-            calendar.get(Calendar.MONTH),
-            calendar.get(Calendar.DAY_OF_MONTH)
-        ).show()
+    val scheme = MaterialTheme.colorScheme
+
+    var showDatePickerDialog by remember { mutableStateOf(false) }
+    val datePickerState = rememberDatePickerState(
+        initialSelectedDateMillis = System.currentTimeMillis()
+    )
+
+    val totalSudah by remember {
+        derivedStateOf {
+            listKelas.sumOf { kelas -> kelas.jadwalList.count { it.status == "hadir" } }
+        }
+    }
+    val totalTugas by remember {
+        derivedStateOf {
+            listKelas.sumOf { kelas -> kelas.jadwalList.count { it.status == "tugas" } }
+        }
+    }
+    val totalBelum by remember {
+        derivedStateOf {
+            listKelas.sumOf { kelas -> kelas.jadwalList.count { it.status != "hadir" && it.status != "tugas" } }
+        }
     }
 
+
     Scaffold(
+        containerColor = scheme.surface,
         topBar = {
             CenterAlignedTopAppBar(
                 title = {
@@ -213,16 +229,8 @@ fun PantauScreen(
                         )
                     }
                 },
-                actions = {
-                    IconButton(onClick = { showDatePicker() }) {
-                        Icon(
-                            imageVector = Icons.Default.CalendarToday,
-                            contentDescription = "Pilih Tanggal"
-                        )
-                    }
-                },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                    containerColor = scheme.surfaceContainerLowest
                 )
             )
         }
@@ -231,10 +239,11 @@ fun PantauScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .background(MaterialTheme.colorScheme.surface)
+                .background(scheme.surface),
+            contentAlignment = Alignment.Center
         ) {
             if (isLoading && !isRefreshing) {
-                ExpressiveLoadingView(message = "Memuat data pemantauan KBM...")
+                LoadingInd()
             } else {
                 PullToRefreshBox(
                     isRefreshing = isRefreshing,
@@ -243,14 +252,25 @@ fun PantauScreen(
                 ) {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(16.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         item {
                             PantauHeroSummaryCard(
                                 selectedDate = selectedDate,
-                                totalKelas = listKelas.size,
-                                onPickDate = { showDatePicker() }
+                                totalSudah = totalSudah,
+                                totalTugas = totalTugas,
+                                totalBelum = totalBelum,
+                                onPickDate = { showDatePickerDialog = true }
+                            )
+                        }
+
+                        item {
+                            Text(
+                                text = "Daftar Pemantauan Kelas (${listKelas.size} Kelas)",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = scheme.onSurface,
+                                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
                             )
                         }
 
@@ -258,22 +278,24 @@ fun PantauScreen(
                             item {
                                 EmptyPantauView(
                                     title = "Belum Ada Data Pemantauan",
-                                    description = "Tidak ada data KBM untuk tanggal $selectedDate."
+                                    description = "Tidak ada data KBM untuk tanggal ${formatTanggalIndo(selectedDate)}."
                                 )
                             }
                         } else {
                             item {
-                                // Horizontal scrollable matrix table for classes & periods
-                                Surface(
-                                    shape = RoundedCornerShape(24.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    modifier = Modifier.fillMaxWidth()
+                                ElevatedCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(28.dp),
+                                    colors = CardDefaults.elevatedCardColors(
+                                        containerColor = scheme.surfaceContainerLow
+                                    ),
+                                    elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp)
                                 ) {
                                     val horizontalScrollState = rememberScrollState()
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(12.dp)
+                                            .padding(16.dp)
                                             .horizontalScroll(horizontalScrollState),
                                         verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
@@ -283,8 +305,8 @@ fun PantauScreen(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Surface(
-                                                shape = RoundedCornerShape(10.dp),
-                                                color = MaterialTheme.colorScheme.primaryContainer,
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = scheme.primaryContainer,
                                                 modifier = Modifier.size(width = 80.dp, height = 40.dp)
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
@@ -292,15 +314,15 @@ fun PantauScreen(
                                                         text = "Kelas",
                                                         style = MaterialTheme.typography.labelLarge,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                                        color = scheme.onPrimaryContainer
                                                     )
                                                 }
                                             }
 
                                             for (i in 1..maxJam) {
                                                 Surface(
-                                                    shape = RoundedCornerShape(10.dp),
-                                                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    color = scheme.surfaceContainerHighest,
                                                     modifier = Modifier.size(width = 110.dp, height = 40.dp)
                                                 ) {
                                                     Box(contentAlignment = Alignment.Center) {
@@ -308,14 +330,14 @@ fun PantauScreen(
                                                             text = "Jam $i",
                                                             style = MaterialTheme.typography.labelMedium,
                                                             fontWeight = FontWeight.Bold,
-                                                            color = MaterialTheme.colorScheme.onSurface
+                                                            color = scheme.onSurface
                                                         )
                                                     }
                                                 }
                                             }
                                         }
 
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                        HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.4f))
 
                                         // Rows per class
                                         listKelas.forEach { kelas ->
@@ -323,10 +345,9 @@ fun PantauScreen(
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                // Class Name Badge
                                                 Surface(
-                                                    shape = RoundedCornerShape(12.dp),
-                                                    color = MaterialTheme.colorScheme.primary,
+                                                    shape = RoundedCornerShape(16.dp),
+                                                    color = scheme.primary,
                                                     modifier = Modifier.size(width = 80.dp, height = 64.dp)
                                                 ) {
                                                     Box(contentAlignment = Alignment.Center) {
@@ -334,13 +355,12 @@ fun PantauScreen(
                                                             text = kelas.namaKelas,
                                                             style = MaterialTheme.typography.titleSmall,
                                                             fontWeight = FontWeight.ExtraBold,
-                                                            color = MaterialTheme.colorScheme.onPrimary,
+                                                            color = scheme.onPrimary,
                                                             textAlign = TextAlign.Center
                                                         )
                                                     }
                                                 }
 
-                                                // Schedule slots for each period
                                                 for (i in 1..maxJam) {
                                                     val jadwal = kelas.jadwalList.find { it.jamKe == i }
                                                     JadwalSlotCell(jadwal = jadwal)
@@ -360,6 +380,39 @@ fun PantauScreen(
             }
         }
     }
+
+    if (showDatePickerDialog) {
+        DatePickerDialog(
+            onDismissRequest = { showDatePickerDialog = false },
+            modifier = Modifier.padding(16.dp),
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { millis ->
+                            // DatePicker Compose mengembalikan waktu dalam UTC
+                            val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+                            formatter.timeZone = java.util.TimeZone.getTimeZone("UTC")
+                            val newDate = formatter.format(Date(millis))
+                            onDateChange(newDate)
+                        }
+                        showDatePickerDialog = false
+                    }
+                ) {
+                    Text("OKE")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePickerDialog = false }) {
+                    Text("BATAL")
+                }
+            }
+        ) {
+            DatePicker(
+                state = datePickerState,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+    }
 }
 
 @Composable
@@ -370,11 +423,10 @@ fun JadwalSlotCell(
     val status = jadwal?.status ?: "kosong"
     val (bgColor, textColor) = when (status) {
         "hadir" -> Pair(Color(0xFFE6F4EA), Color(0xFF137333))
-        "kosong" -> Pair(Color(0xFFF1F3F4), Color(0xFF5F6368))
-        "belum_isi" -> Pair(Color(0xFFFCE8E6), Color(0xFFC5221F))
-        "tugas" -> Pair(Color(0xFFFEF7E0), Color(0xFFB06000))
+        "tugas" -> Pair(Color(0xFFFFFFFF), Color(0xFF3C4043))
+        "belum_isi", "kosong" -> Pair(Color(0xFFFCE8E6), Color(0xFFC5221F))
         "izin" -> Pair(Color(0xFFE8F0FE), Color(0xFF1967D2))
-        else -> Pair(Color(0xFFF1F3F4), Color(0xFF5F6368))
+        else -> Pair(Color(0xFFFCE8E6), Color(0xFFC5221F))
     }
 
     val guruName = jadwal?.guru
@@ -382,7 +434,7 @@ fun JadwalSlotCell(
 
     Surface(
         modifier = modifier.size(width = 110.dp, height = 64.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(16.dp),
         color = bgColor
     ) {
         Column(
@@ -401,7 +453,7 @@ fun JadwalSlotCell(
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
             )
-            if (!jadwal?.mapel.isNullOrBlank() && jadwal?.mapel != "-") {
+            if (jadwal != null && jadwal.mapel.isNotBlank() && jadwal.mapel != "-") {
                 Text(
                     text = jadwal.mapel,
                     style = MaterialTheme.typography.bodySmall,
@@ -416,94 +468,194 @@ fun JadwalSlotCell(
     }
 }
 
+/**
+ * Hero Summary Card Expressive untuk Pemantauan KBM
+ */
 @Composable
 fun PantauHeroSummaryCard(
     selectedDate: String,
-    totalKelas: Int,
+    totalSudah: Int,
+    totalTugas: Int,
+    totalBelum: Int,
     onPickDate: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    val scheme = MaterialTheme.colorScheme
+
+    ElevatedCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.40f),
-        border = CardDefaults.outlinedCardBorder()
+        shape = RoundedCornerShape(32.dp),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = scheme.primaryContainer
+        ),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp)
     ) {
         Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            modifier = Modifier.padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(42.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Monitor,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-                    Column {
-                        Text(
-                            text = "Pemantauan KBM",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Tanggal: $selectedDate",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Pemantauan KBM",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = scheme.onPrimaryContainer
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Statistik Kehadiran Mengajar Guru",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onPrimaryContainer.copy(alpha = 0.8f)
+                    )
                 }
 
-                Button(
-                    onClick = onPickDate,
-                    shape = RoundedCornerShape(12.dp)
+                Surface(
+                    shape = CircleShape,
+                    color = scheme.primary,
+                    modifier = Modifier.size(48.dp)
                 ) {
-                    Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Ganti")
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Monitor,
+                            contentDescription = null,
+                            tint = scheme.onPrimary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.4f))
 
+            // 3 Status Metric Chips: Sudah (Hijau), Tugas (Putih), Belum (Merah)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Surface(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface
+                StatusMetricChip(
+                    title = "Sudah",
+                    value = "$totalSudah",
+                    icon = Icons.Rounded.CheckCircle,
+                    containerColor = Color(0xFFE6F4EA),
+                    contentColor = Color(0xFF137333),
+                    modifier = Modifier.weight(1f)
+                )
+                StatusMetricChip(
+                    title = "Tugas",
+                    value = "$totalTugas",
+                    icon = Icons.AutoMirrored.Rounded.Assignment,
+                    containerColor = Color(0xFFFFFFFF),
+                    contentColor = Color(0xFF3C4043),
+                    modifier = Modifier.weight(1f)
+                )
+                StatusMetricChip(
+                    title = "Belum",
+                    value = "$totalBelum",
+                    icon = Icons.Rounded.Cancel,
+                    containerColor = Color(0xFFFCE8E6),
+                    contentColor = Color(0xFFC5221F),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = scheme.surface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onPickDate() }
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
-                        modifier = Modifier.padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(Icons.Rounded.School, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        Icon(
+                            imageVector = Icons.Default.CalendarToday,
+                            contentDescription = null,
+                            tint = scheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
                         Column {
-                            Text("Kelas Dipantau", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("$totalKelas Kelas", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "Tanggal Pemantauan",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = scheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = formatTanggalIndo(selectedDate),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = scheme.onSurface
+                            )
                         }
                     }
+
+                    Surface(
+                        shape = CircleShape,
+                        color = scheme.primaryContainer
+                    ) {
+                        Text(
+                            text = "Ganti",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                        )
+                    }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun StatusMetricChip(
+    title: String,
+    value: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(20.dp),
+        color = containerColor
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(20.dp)
+            )
+            Column {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = contentColor.copy(alpha = 0.8f),
+                    maxLines = 1
+                )
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = contentColor
+                )
             }
         }
     }
@@ -515,100 +667,49 @@ fun EmptyPantauView(
     description: String,
     modifier: Modifier = Modifier,
 ) {
+    val scheme = MaterialTheme.colorScheme
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 24.dp),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+        shape = RoundedCornerShape(32.dp),
+        color = scheme.surfaceContainerLow
     ) {
         Column(
-            modifier = Modifier.padding(24.dp),
+            modifier = Modifier.padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                modifier = Modifier.size(64.dp)
+                color = scheme.primaryContainer.copy(alpha = 0.5f),
+                modifier = Modifier.size(72.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Rounded.Monitor,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(32.dp)
+                        tint = scheme.primary,
+                        modifier = Modifier.size(36.dp)
                     )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-        }
-    }
-}
-
-@Composable
-fun ExpressiveLoadingView(
-    message: String,
-    modifier: Modifier = Modifier,
-) {
-    val infiniteTransition = rememberInfiniteTransition(label = "loading infinite transition")
-    val animatedProgress = infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "loading progress"
-    )
-
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(24.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = 4.dp,
-                modifier = Modifier.size(80.dp)
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    LoadingInd()
                 }
             }
 
             Spacer(modifier = Modifier.height(20.dp))
 
             Text(
-                text = message,
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = scheme.onSurface
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = description,
                 style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = scheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
         }

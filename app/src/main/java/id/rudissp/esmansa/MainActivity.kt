@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -38,6 +39,7 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -53,6 +55,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -60,6 +63,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -76,6 +82,7 @@ import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.ArrowOutward
 import androidx.compose.material.icons.rounded.Book
 import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Class
 import androidx.compose.material.icons.rounded.Close
@@ -94,6 +101,7 @@ import androidx.compose.material.icons.rounded.Mosque
 import androidx.compose.material.icons.rounded.NoteAlt
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RemoveRedEye
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Search
@@ -116,11 +124,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -168,16 +179,16 @@ import id.rudissp.esmansa.jurtu.Jurtu
 import id.rudissp.esmansa.jurtu.JurtuRekap
 import id.rudissp.esmansa.kaldik.Kaldik
 import id.rudissp.esmansa.kampus.Jurusan
-import id.rudissp.esmansa.lapor.Lapor
 import id.rudissp.esmansa.link.LInkActivity
 import id.rudissp.esmansa.lms.LMS
+import id.rudissp.esmansa.metu.Izinv2
 import id.rudissp.esmansa.metu.MetuActivity
 import id.rudissp.esmansa.pantau.Pantau
 import id.rudissp.esmansa.piket.Piket
 import id.rudissp.esmansa.pray.Pray
 import id.rudissp.esmansa.presensi.PresensiActivity
 import id.rudissp.esmansa.presensi.siswa.PresensiSiswa
-import id.rudissp.esmansa.siswa.Siswa
+import id.rudissp.esmansa.siswa.Siswa2
 import id.rudissp.esmansa.sppd.SPPDActivity
 import id.rudissp.esmansa.ui.theme.AppTheme
 import kotlinx.coroutines.delay
@@ -191,6 +202,7 @@ import java.util.Locale
 import java.util.TimeZone
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
+import kotlin.time.Duration.Companion.milliseconds
 
 data class MenuItemData(
     val title: String,
@@ -236,7 +248,7 @@ class MainActivity : ComponentActivity() {
 
         prefs = getSharedPreferences("PREFS", MODE_PRIVATE)
 
-        val defaultShortcuts = "Jurnal"
+        val defaultShortcuts = "Jurnal Pembelajaran"
         val savedStr = prefs.getString("saved_shortcuts", defaultShortcuts) ?: defaultShortcuts
         savedShortcutsState.value = savedStr.split(",").filter { it.isNotBlank() }
 
@@ -293,6 +305,7 @@ class MainActivity : ComponentActivity() {
                         prefs.edit { putString("saved_shortcuts", newShortcuts.joinToString(",")) }
                     },
                     onLogout = { logout() },
+                    onReloadDashboard = { reloadDashboard() },
                     onUjianClick = { baseUrl ->
                         val timestamp = System.currentTimeMillis() / 1000L
                         val signature = generateHmacSha256(usernameState.value, timestamp)
@@ -302,6 +315,12 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    private fun reloadDashboard() {
+        loadEventTerdekatDashboard()
+        loadJadwalKbmDashboard()
+        ceksayawalas(namaLengkapState.value)
     }
 
     private fun ceksayawalas(walikelas: String?) {
@@ -565,21 +584,22 @@ fun MainDashboardScreen(
     onLogout: () -> Unit,
     savedShortcuts: List<String>,
     onSaveShortcuts: (List<String>) -> Unit,
-    onUjianClick: (String) -> Unit
+    onUjianClick: (String) -> Unit,
+    onReloadDashboard: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var showConnectionDialog by remember { mutableStateOf(false) }
     // Menu Item Definitions
     val kurikulumItems = remember {
         listOf(
-            MenuItemData("Jurnal", Icons.Rounded.NoteAlt) {
+            MenuItemData("Jadwal", Icons.Rounded.ViewTimeline) {
+                context.startActivity(Intent(context, JadwalV2::class.java))
+            },
+            MenuItemData("Jurnal Pembelajaran", Icons.Rounded.NoteAlt) {
                 val intent = Intent(context, JurnalActivity::class.java).apply {
                     putExtra("mode", "individu")
                 }
                 context.startActivity(intent)
-            },
-            MenuItemData("Pantau", Icons.Rounded.RemoveRedEye) {
-                context.startActivity(Intent(context, Pantau::class.java))
             },
             MenuItemData("Jurnal Kelas", Icons.Rounded.Groups) {
                 context.startActivity(Intent(context, JurnalKelasActivity::class.java))
@@ -587,10 +607,10 @@ fun MainDashboardScreen(
             MenuItemData("LMS", Icons.Rounded.School) {
                 context.startActivity(Intent(context, LMS::class.java))
             },
-            MenuItemData("Jadwal", Icons.Rounded.ViewTimeline) {
-                context.startActivity(Intent(context, JadwalV2::class.java))
+            MenuItemData("Pantau Pembelajaran", Icons.Rounded.RemoveRedEye) {
+                context.startActivity(Intent(context, Pantau::class.java))
             },
-            MenuItemData("Piket", Icons.Rounded.Group) {
+            MenuItemData("Piket Lobi", Icons.Rounded.Group) {
                 context.startActivity(Intent(context, Piket::class.java))
             },
             MenuItemData("Ujian Online", Icons.Rounded.SecurityUpdateWarning) {
@@ -601,36 +621,33 @@ fun MainDashboardScreen(
 
     val kesiswaanItems = remember {
         listOf(
-            MenuItemData("Siswa", Icons.Rounded.Person) {
-                context.startActivity(Intent(context, Siswa::class.java))
-            },
-            MenuItemData("Presensi\nSiswa", Icons.Rounded.Fingerprint) {
-                context.startActivity(Intent(context, PresensiSiswa::class.java))
-            },
             MenuItemData("Guru Wali", Icons.Rounded.GroupAdd) {
                 context.startActivity(Intent(context, GWJurnal::class.java))
             },
-            MenuItemData("Izin", Icons.Rounded.DoorBack) {
-                context.startActivity(Intent(context, MetuActivity::class.java))
-            },
-            MenuItemData("Laporan", Icons.Rounded.Error) {
-                context.startActivity(Intent(context, Lapor::class.java))
-            },
             MenuItemData("Ibadah", Icons.Rounded.Mosque) {
                 context.startActivity(Intent(context, Pray::class.java))
+            },
+            MenuItemData("Izin Siswa", Icons.Rounded.DoorBack) {
+                context.startActivity(Intent(context, Izinv2::class.java))
+            },
+            MenuItemData("Presensi Siswa", Icons.Rounded.Fingerprint) {
+                context.startActivity(Intent(context, PresensiSiswa::class.java))
+            },
+            MenuItemData("Siswa", Icons.Rounded.Person) {
+                context.startActivity(Intent(context, Siswa2::class.java))
             }
         )
     }
 
     val kepegawaianItems = remember(role) {
         val list = mutableListOf(
+            MenuItemData("Jurnal Tendik", Icons.Rounded.NoteAlt) {
+                context.startActivity(Intent(context, Jurtu::class.java))
+            },
             MenuItemData("Presensi", Icons.Rounded.Fingerprint) {
                 context.startActivity(Intent(context, PresensiActivity::class.java))
             },
-            MenuItemData("Tendik", Icons.Rounded.NoteAlt) {
-                context.startActivity(Intent(context, Jurtu::class.java))
-            },
-            MenuItemData("Rekap", Icons.AutoMirrored.Rounded.ListAlt) {
+            MenuItemData("Rekap Jural Tendik", Icons.AutoMirrored.Rounded.ListAlt) {
                 context.startActivity(Intent(context, JurtuRekap::class.java))
             },
             MenuItemData("SPPD", Icons.Rounded.TravelExplore) {
@@ -644,18 +661,19 @@ fun MainDashboardScreen(
                 }
             )
         }
+        list.sortBy { it.title }
         list
     }
 
     val lainItems = remember {
         listOf(
-            MenuItemData("Jurusan", Icons.Rounded.School) {
-                context.startActivity(Intent(context, Jurusan::class.java))
-            },
-            MenuItemData("Buku", Icons.Rounded.Book) {
+            MenuItemData("Buku Perpustakaan", Icons.Rounded.Book) {
                 context.startActivity(Intent(context, BukuActivity::class.java))
             },
-            MenuItemData("Link", Icons.Rounded.Link) {
+            MenuItemData("Info Jurusan PTN", Icons.Rounded.School) {
+                context.startActivity(Intent(context, Jurusan::class.java))
+            },
+            MenuItemData("Link Penting", Icons.Rounded.Link) {
                 context.startActivity(Intent(context, LInkActivity::class.java))
             },
             MenuItemData("Perpustakaan Digital", Icons.AutoMirrored.Rounded.LibraryBooks) {
@@ -667,14 +685,20 @@ fun MainDashboardScreen(
     val scheme = MaterialTheme.colorScheme
     val isGuru = jenis.equals("Guru", ignoreCase = true)
 
-    val categories: List<Pair<DashTab, List<MenuItemData>>> = buildList {
-        if (isGuru) add(DashTab.Kurikulum to kurikulumItems)
-        add(DashTab.Kesiswaan to kesiswaanItems)
-        add(DashTab.Kepegawaian to kepegawaianItems)
-        add(DashTab.Lainnya to lainItems)
+    val categories: List<Pair<DashTab, List<MenuItemData>>> = remember(isGuru, kurikulumItems, kesiswaanItems, kepegawaianItems, lainItems) {
+        buildList {
+            if (isGuru) add(DashTab.Kurikulum to kurikulumItems)
+            add(DashTab.Kesiswaan to kesiswaanItems)
+            add(DashTab.Kepegawaian to kepegawaianItems)
+            add(DashTab.Lainnya to lainItems)
+        }
     }
-    val allEntries = categories.flatMap { (t, items) -> items.map { MenuEntry(it, t) } }
-    val tabs = listOf(DashTab.Home) + categories.map { it.first }
+    val allEntries = remember(categories) {
+        categories.flatMap { (t, items) -> items.map { MenuEntry(it, t) } }
+    }
+    val tabs = remember(categories) {
+        listOf(DashTab.Home) + categories.map { it.first }
+    }
 
     var tab by rememberSaveable {
         mutableStateOf(
@@ -736,7 +760,8 @@ fun MainDashboardScreen(
                     onOpenProfile = { showProfileSheet = true },
                     onGoTab = { selectTab(it) },
                     onEditShortcutsClick = { showShortcutEditor = true },
-                    savedShortcuts = savedShortcuts
+                    savedShortcuts = savedShortcuts,
+                    onReloadDashboard = onReloadDashboard
                 )
             } else {
                 CategoryPage(
@@ -976,38 +1001,37 @@ private fun DashTab.style(): CategoryStyle {
 
         DashTab.Lainnya ->
             CategoryStyle(
-                s.inverseSurface,
-                s.inverseOnSurface,
-                s.surfaceContainerHighest,
-                s.onSurface
+                fill = s.onSurfaceVariant,
+                onFill = s.surfaceContainerLowest,
+                container = s.surfaceContainerHighest,
+                onContainer = s.onSurfaceVariant
             )
     }
 }
 
-/** Deskripsi singkat tiap menu (hanya untuk tampilan; ubah sesuai kebutuhan). */
 private fun menuDescription(title: String): String = when (title) {
-    "Jurnal" -> "Jurnal mengajar harian"
-    "Pantau" -> "Pantau kegiatan belajar"
-    "Jurnal Kelas" -> "Jurnal per kelas"
-    "LMS" -> "Pembelajaran daring"
-    "Jadwal" -> "Jadwal mengajar"
-    "Piket" -> "Guru piket hari ini"
-    "Siswa" -> "Data dan profil siswa"
-    "Presensi\nSiswa" -> "Rekap kehadiran kelas"
-    "Guru Wali" -> "Jurnal guru wali"
-    "Izin" -> "Izin keluar siswa"
-    "Laporan" -> "Laporan kejadian"
-    "Ibadah" -> "Pantau ibadah siswa"
-    "Presensi" -> "Presensi pegawai"
-    "Tendik" -> "Jurnal tenaga kependidikan"
-    "Rekap" -> "Rekap kehadiran"
-    "SPPD" -> "Perjalanan dinas"
-    "Admin" -> "Pengelolaan pengguna"
-    "Jurusan" -> "Info jurusan kampus"
-    "Buku" -> "Input buku Perpustakaan"
-    "Perpustakaan Digital" -> "Ribuat Buku Bahasa Indonesia Gratis"
-    "Link" -> "Tautan penting"
-    "Ujian Online" -> "Ujian Online SMANSA"
+    "Admin" -> "Pengelolaan pengguna aplikasi"
+    "Buku Perpustakaan" -> "Input buku perpustakaan"
+    "Guru Wali" -> "Jurnal kegiatan guru wali"
+    "Ibadah" -> "Pantau ibadah harian siswa"
+    "Izin Siswa" -> "Izin meninggalkan sekolah siswa"
+    "Jadwal" -> "Jadwal mengajar guru"
+    "Jurnal Pembelajaran" -> "Jurnal mengajar harian guru"
+    "Jurnal Kelas" -> "Jurnal kegiatan per kelas"
+    "Info Jurusan PTN" -> "Informasi jurusan PTN"
+    "Laporan" -> "Laporan kejadian penting"
+    "Link Penting" -> "Tautan tautan penting"
+    "LMS" -> "Platform pembelajaran daring"
+    "Pantau Pembelajaran" -> "Pantau kegiatan pembelajaran"
+    "Perpustakaan Digital" -> "Perpustakaan digital buku gratis"
+    "Piket Lobi" -> "Jurnal piket lobi guru"
+    "Presensi" -> "Presensi kehadiran pegawai"
+    "Presensi Siswa" -> "Rekap kehadiran siswa kelas"
+    "Rekap Jural Tendik" -> "Rekap kegiatan Tendik"
+    "Siswa" -> "Data profil siswa lengkap"
+    "SPPD" -> "Surat perjalanan dinas pegawai"
+    "Jurnal Tendik" -> "Jurnal kegiatan tendik"
+    "Ujian Online" -> "Ujian online resmi sekolah"
     else -> ""
 }
 
@@ -1053,15 +1077,15 @@ private fun DashboardToolbar(
 ) {
     Surface(
         modifier = modifier
-            .padding(horizontal = 24.dp)
+            .padding(horizontal = 16.dp)
             .fillMaxWidth(),
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shadowElevation = 4.dp
+        shadowElevation = 6.dp
     ) {
         Row(
             modifier = Modifier
-                .padding(horizontal = 8.dp, vertical = 8.dp)
+                .padding(horizontal = 4.dp, vertical = 6.dp)
                 .fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
@@ -1082,24 +1106,25 @@ private fun ToolbarTab(tab: DashTab, selected: Boolean, onClick: () -> Unit) {
         label = "tabBg"
     )
     val fg by animateColorAsState(
-        targetValue = if (selected) scheme.onPrimary else scheme.onSurface,
+        targetValue = if (selected) scheme.onPrimary else scheme.onSurfaceVariant,
         animationSpec = ExpressiveMotion.effects(),
         label = "tabFg"
     )
     Row(
         modifier = Modifier
-            .height(48.dp)
+            .height(44.dp)
             .clip(CircleShape)
             .background(bg)
             .clickable(role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = if (selected) 12.dp else 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
     ) {
         Icon(
             imageVector = tab.icon,
             contentDescription = tab.label,
             tint = fg,
-            modifier = Modifier.size(24.dp)
+            modifier = Modifier.size(22.dp)
         )
         AnimatedVisibility(
             visible = selected,
@@ -1109,10 +1134,10 @@ private fun ToolbarTab(tab: DashTab, selected: Boolean, onClick: () -> Unit) {
             Text(
                 text = tab.label,
                 color = fg,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
-                modifier = Modifier.padding(start = 8.dp)
+                modifier = Modifier.padding(start = 6.dp)
             )
         }
     }
@@ -1142,6 +1167,7 @@ private fun HomePage(
     onGoTab: (DashTab) -> Unit,
     savedShortcuts: List<String>,
     onEditShortcutsClick: () -> Unit,
+    onReloadDashboard: () -> Unit = {}
 ) {
     val scheme = MaterialTheme.colorScheme
     val greeting = remember {
@@ -1153,197 +1179,205 @@ private fun HomePage(
         }
     }
 
-    val shortcuts = savedShortcuts
-        .mapNotNull { t -> allEntries.firstOrNull { it.item.title == t } }
+    val shortcuts = remember(savedShortcuts, allEntries) {
+        savedShortcuts.mapNotNull { t -> allEntries.firstOrNull { it.item.title == t } }
+    }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .statusBarsPadding(),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+    PullToRefreshBox(
+        isRefreshing = isEventLoading,
+        onRefresh = onReloadDashboard,
+        modifier = Modifier.fillMaxSize()
     ) {
-        // Baris atas: avatar + sapaan
-        Row(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 12.dp)
-                .staggeredEntrance(0),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .statusBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            ProfileAvatarButton(namaLengkap = namaLengkap, onClick = onOpenProfile)
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = greeting,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant
-                )
-                Text(
-                    text = namaLengkap.ifBlank { "Pengguna E-Smansa" },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-
-        // --- TAMBAHAN CHIP INFO MULTI-WARNA ---
-        LazyRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .staggeredEntrance(1),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (status.isNotBlank()) {
-                item {
-                    Surface(shape = CircleShape, color = scheme.primaryContainer) {
-                        Text(
-                            text = status,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = scheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
-                    }
-                }
-            }
-            if (walikelas.isNotBlank() && walikelas != "XXXX") {
-                item {
-                    Surface(shape = CircleShape, color = scheme.secondaryContainer) {
-                        Text(
-                            text = "Wali $walikelas",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = scheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
-                    }
-                }
-            }
-            if (nip.isNotBlank() && nip != "-") {
-                item {
-                    Surface(shape = CircleShape, color = scheme.tertiaryContainer) {
-                        Text(
-                            text = "NIP. $nip",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = scheme.onTertiaryContainer,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
-                    }
-                }
-            }
-
-
-        }
-
-        // Kolom cari menu
-        TextField(
-            value = query,
-            onValueChange = onQueryChange,
-            singleLine = true,
-            placeholder = { Text("Cari...") },
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { onQueryChange("") }) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Hapus")
-                    }
-                }
-            },
-            shape = CircleShape,
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = scheme.surfaceContainerHigh,
-                unfocusedContainerColor = scheme.surfaceContainer,
-                focusedIndicatorColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent,
-                disabledIndicatorColor = Color.Transparent,
-                errorIndicatorColor = Color.Transparent
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .staggeredEntrance(1)
-        )
-
-        AnimatedContent(
-            targetState = query.isNotBlank(),
-            transitionSpec = {
-                (fadeIn(ExpressiveMotion.effects()) +
-                        scaleIn(
-                            initialScale = 0.96f,
-                            animationSpec = ExpressiveMotion.spatial()
-                        )) togetherWith
-                        fadeOut(ExpressiveMotion.fastEffects())
-            },
-            label = "searchSwitch"
-        ) { searching ->
-            if (searching) {
-                SearchResults(query = query.trim(), entries = allEntries)
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    TodayHeroCard(
-                        eventHariIni = eventHariIni,
-                        eventMendatang = eventMendatang,
-                        jamPelajaran = jamPelajaran,
-                        isLoading = isEventLoading,
-                        errorMessage = eventError,
-                        onClick = onOpenKaldik,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .staggeredEntrance(2)
+            // Baris atas: avatar + sapaan
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp)
+                    .staggeredEntrance(0),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ProfileAvatarButton(namaLengkap = namaLengkap, onClick = onOpenProfile)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = greeting,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant
                     )
-                    // 1. KELOMPOK PINTASAN
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(20.dp, 0.dp, 4.dp, 0.dp)
-                                .staggeredEntrance(3),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "Pintasan",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            TextButton(onClick = onEditShortcutsClick) {
-                                Text("Atur", fontWeight = FontWeight.Bold)
+                    Text(
+                        text = namaLengkap.ifBlank { "Pengguna E-Smansa" },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            // Kolom cari menu dipindahkan ke atas agar hasil pencarian luas saat keyboard muncul
+            TextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                placeholder = { Text("Cari menu...") },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange("") }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Hapus")
+                        }
+                    }
+                },
+                shape = CircleShape,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = scheme.surfaceContainerHigh,
+                    unfocusedContainerColor = scheme.surfaceContainer,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    disabledIndicatorColor = Color.Transparent,
+                    errorIndicatorColor = Color.Transparent
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .staggeredEntrance(1)
+            )
+
+            // CHIP INFO MULTI-WARNA (tampil saat tidak sedang mencari)
+            if (query.isBlank()) {
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .staggeredEntrance(2),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (status.isNotBlank()) {
+                        item {
+                            Surface(shape = CircleShape, color = scheme.primaryContainer) {
+                                Text(
+                                    text = status,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = scheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
                             }
                         }
-
-                        if (shortcuts.isNotEmpty()) {
-                            ShortcutCarousel(
-                                entries = shortcuts,
-                                modifier = Modifier.staggeredEntrance(4)
-                            )
+                    }
+                    if (walikelas.isNotBlank() && walikelas != "XXXX") {
+                        item {
+                            Surface(shape = CircleShape, color = scheme.secondaryContainer) {
+                                Text(
+                                    text = "Wali $walikelas",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = scheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
                         }
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionLabel("Kategori", Modifier.staggeredEntrance(5))
-                        CategoryBento(
-                            categories = categories,
-                            onGoTab = onGoTab,
-                            modifier = Modifier.padding(horizontal = 16.dp)
-                        )
-
-                        ExpressiveFooter(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 8.dp)
-                                .staggeredEntrance(9)
-                        )
+                    if (nip.isNotBlank() && nip != "-") {
+                        item {
+                            Surface(shape = CircleShape, color = scheme.tertiaryContainer) {
+                                Text(
+                                    text = "NIP. $nip",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = scheme.onTertiaryContainer,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
-        }
 
-        BottomToolbarSpace()
+            AnimatedContent(
+                targetState = query.isNotBlank(),
+                transitionSpec = {
+                    (fadeIn(ExpressiveMotion.effects()) +
+                            scaleIn(
+                                initialScale = 0.96f,
+                                animationSpec = ExpressiveMotion.spatial()
+                            )) togetherWith
+                            fadeOut(ExpressiveMotion.fastEffects())
+                },
+                label = "searchSwitch"
+            ) { searching ->
+                if (searching) {
+                    SearchResults(query = query.trim(), entries = allEntries)
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        TodayHeroCard(
+                            eventHariIni = eventHariIni,
+                            eventMendatang = eventMendatang,
+                            jamPelajaran = jamPelajaran,
+                            isLoading = isEventLoading,
+                            errorMessage = eventError,
+                            onClick = onOpenKaldik,
+                            onRetry = onReloadDashboard,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .staggeredEntrance(2)
+                        )
+                        // 1. KELOMPOK PINTASAN
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(20.dp, 0.dp, 4.dp, 0.dp)
+                                    .staggeredEntrance(3),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Pintasan",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                TextButton(onClick = onEditShortcutsClick) {
+                                    Text("Atur", fontWeight = FontWeight.Bold)
+                                }
+                            }
+
+                            if (shortcuts.isNotEmpty()) {
+                                ShortcutCarousel(
+                                    entries = shortcuts,
+                                    modifier = Modifier.staggeredEntrance(4)
+                                )
+                            }
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SectionLabel("Kategori", Modifier.staggeredEntrance(5))
+                            CategoryBento(
+                                categories = categories,
+                                onGoTab = onGoTab,
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
+
+                            ExpressiveFooter(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 8.dp)
+                                    .staggeredEntrance(9)
+                            )
+                        }
+                    }
+                }
+            }
+
+            BottomToolbarSpace()
+        }
     }
 }
 
@@ -1382,6 +1416,7 @@ private fun TodayHeroCard(
     isLoading: Boolean,
     errorMessage: String?,
     onClick: () -> Unit,
+    onRetry: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -1400,13 +1435,13 @@ private fun TodayHeroCard(
     val interaction = remember { MutableInteractionSource() }
     val t = rememberPressMorph(interaction)
 
-    val infinite = rememberInfiniteTransition(label = "hero")
-    val spin by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(60_000, easing = LinearEasing)),
-        label = "heroSpin"
-    )
+    val spin = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        spin.animateTo(
+            targetValue = 45f,
+            animationSpec = tween(durationMillis = 1000, easing = FastOutSlowInEasing)
+        )
+    }
 
     Card(
         onClick = onClick,
@@ -1429,7 +1464,7 @@ private fun TodayHeroCard(
                     .align(Alignment.TopEnd)
                     .offset(x = 60.dp, y = (-60).dp)
                     .size(200.dp)
-                    .graphicsLayer { rotationZ = spin }
+                    .graphicsLayer { rotationZ = spin.value }
                     .background(
                         color = scheme.onPrimary.copy(alpha = 0.14f),
                         shape = RoundedCornerShape(24.dp)
@@ -1522,19 +1557,54 @@ private fun TodayHeroCard(
                         }
 
                         is AgendaState.Error -> Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(
-                                Icons.Rounded.Error,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Text(
-                                s.message,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Error,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    s.message,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = scheme.onPrimary.copy(alpha = 0.2f),
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onRetry)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Refresh,
+                                        contentDescription = "Coba Lagi",
+                                        tint = scheme.onPrimary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "Coba Lagi",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = scheme.onPrimary
+                                    )
+                                }
+                            }
                         }
 
                         AgendaState.Empty -> Text(
@@ -1595,7 +1665,7 @@ private fun ShortcutCarousel(entries: List<MenuEntry>, modifier: Modifier = Modi
     ) {
         itemsIndexed(
             entries,
-            key = { index, entry -> "${entry.tab.key}_${entry.item.title}_$index" }) { index, entry ->
+            key = { index, entry -> "${entry.tab.key}_${entry.item.title}_$index" }) { _, entry ->
             val interaction = remember { MutableInteractionSource() }
             val t = rememberPressMorph(interaction)
             val style = entry.tab.style()
@@ -1681,7 +1751,6 @@ private fun CategoryBento(
                     BentoTile(
                         tab = tab,
                         count = items.size,
-                        shapeIndex = flat + 2,
                         corner = corners[flat % corners.size],
                         onClick = { onGoTab(tab) },
                         modifier = Modifier
@@ -1699,7 +1768,6 @@ private fun CategoryBento(
 private fun BentoTile(
     tab: DashTab,
     count: Int,
-    shapeIndex: Int,
     corner: List<Int>,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -1707,30 +1775,6 @@ private fun BentoTile(
     val style = tab.style()
     val interaction = remember { MutableInteractionSource() }
     val t = rememberPressMorph(interaction)
-
-    val infiniteTransition = rememberInfiniteTransition(label = "${tab.key}_anim")
-
-    // Efek mengambang (naik-turun)
-    val floatOffsetY by infiniteTransition.animateFloat(
-        initialValue = -6f,
-        targetValue = 6f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "float"
-    )
-
-    // Efek detak (membesar-mengecil)
-    val scale by infiniteTransition.animateFloat(
-        initialValue = 0.9f,
-        targetValue = 1.05f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "scale"
-    )
 
     Card(
         onClick = onClick,
@@ -1751,17 +1795,8 @@ private fun BentoTile(
                 tint = style.onContainer.copy(alpha = 0.12f), // Warna sangat samar
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .offset(
-                        x = 16.dp,
-                        y = floatOffsetY.dp
-                    ) // Geser ke kanan bawah + animasi vertikal
+                    .offset(x = 16.dp, y = 8.dp) // Geser ke kanan bawah
                     .size(90.dp) // Ukuran besar
-                    .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                        // Beri efek sedikit berputar khusus untuk kategori "Lainnya"
-                        rotationZ = if (tab == DashTab.Lainnya) floatOffsetY * 2 else 0f
-                    }
             )
 
             Column(
@@ -1807,9 +1842,11 @@ private fun BentoTile(
 
 @Composable
 private fun SearchResults(query: String, entries: List<MenuEntry>) {
-    val results = entries.filter {
-        it.item.title.contains(query, ignoreCase = true) ||
-                menuDescription(it.item.title).contains(query, ignoreCase = true)
+    val results = remember(query, entries) {
+        entries.filter {
+            it.item.title.contains(query, ignoreCase = true) ||
+                    menuDescription(it.item.title).contains(query, ignoreCase = true)
+        }
     }
     Column(
         modifier = Modifier
@@ -1835,7 +1872,6 @@ private fun SearchResults(query: String, entries: List<MenuEntry>) {
                     index = i,
                     count = results.size,
                     style = style,
-                    modifier = Modifier.staggeredEntrance(i, delayPerItemMs = 30L),
                     trailing = {
                         Surface(shape = CircleShape, color = style.container) {
                             Text(
@@ -1864,12 +1900,13 @@ private fun CategoryPage(
     onBack: () -> Unit
 ) {
     val style = tab.style()
-    val spin by rememberInfiniteTransition(label = "cat").animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(70_000, easing = LinearEasing)),
-        label = "catSpin"
-    )
+    val spin = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        spin.animateTo(
+            targetValue = 45f,
+            animationSpec = tween(durationMillis = 1000, easing = FastOutSlowInEasing)
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -1888,7 +1925,7 @@ private fun CategoryPage(
                         .align(Alignment.TopEnd)
                         .offset(x = 70.dp, y = (-40).dp)
                         .size(220.dp)
-                        .graphicsLayer { rotationZ = spin }
+                        .graphicsLayer { rotationZ = spin.value }
                         .background(
                             color = style.onFill.copy(alpha = 0.16f),
                             shape = RoundedCornerShape(32.dp)
@@ -1963,7 +2000,6 @@ private fun CategoryPage(
     }
 }
 
-/** Baris menu bergaya daftar "grouped": ujung bersudut besar, tengah bersudut kecil. */
 @Composable
 private fun MenuListRow(
     item: MenuItemData,
@@ -2074,7 +2110,7 @@ private object ExpressiveMotion {
 private fun Modifier.staggeredEntrance(index: Int, delayPerItemMs: Long = 45L): Modifier {
     val progress = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        delay(index.toLong() * delayPerItemMs)
+        delay((index.toLong() * delayPerItemMs).milliseconds)
         progress.animateTo(1f, ExpressiveMotion.spatial())
     }
     return this.graphicsLayer {
@@ -2087,10 +2123,7 @@ private fun Modifier.staggeredEntrance(index: Int, delayPerItemMs: Long = 45L): 
     }
 }
 
-/**
- * Bentuk ekspresif (menggantikan M3 Shapes Experimental)
- * Memanfaatkan sudut asimetris untuk desain organik
- */
+
 @Composable
 private fun expressiveShape(index: Int): Shape {
     return CircleShape
@@ -2188,13 +2221,13 @@ fun ProfileBottomSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val initials = remember(namaLengkap) { initialsOf(namaLengkap) }
 
-    val infinite = rememberInfiniteTransition(label = "avatar")
-    val spin by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(30_000, easing = LinearEasing)),
-        label = "avatarSpin"
-    )
+    val spin = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        spin.animateTo(
+            targetValue = 45f,
+            animationSpec = tween(durationMillis = 800, easing = FastOutSlowInEasing)
+        )
+    }
 
     val rows = buildList {
         val jabatan =
@@ -2247,7 +2280,7 @@ fun ProfileBottomSheet(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .graphicsLayer { rotationZ = spin }
+                        .graphicsLayer { rotationZ = spin.value }
                         .background(scheme.primaryContainer, RoundedCornerShape(32.dp))
                 )
                 if (initials.isNotEmpty()) {
@@ -2481,6 +2514,7 @@ private fun ShortcutEditorSheet(
     onDismiss: () -> Unit,
     onSave: (List<String>) -> Unit
 ) {
+    val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -2490,34 +2524,51 @@ private fun ShortcutEditorSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         containerColor = scheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 24.dp)
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp)
         ) {
-            Text(
-                text = "Atur Pintasan",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.ExtraBold
-            )
-            Text(
-                text = "Pilih maksimal 4 menu untuk ditampilkan di beranda (${selectedItems.size}/4)",
-                style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 16.dp, top = 4.dp)
-            )
-
-            // Daftar pilihan menu
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                items(allEntries.size) { index ->
-                    val entry = allEntries[index]
+                Column {
+                    Text(
+                        text = "Atur Pintasan Beranda",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = "Pilih maksimal 4 menu favorit (${selectedItems.size}/4)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (selectedItems.size == 4) scheme.primary else scheme.onSurfaceVariant
+                    )
+                }
+                if (selectedItems.isNotEmpty()) {
+                    TextButton(onClick = { selectedItems = emptySet() }) {
+                        Text("Reset", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Daftar pilihan menu format Grid 3-Kolom
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 380.dp)
+            ) {
+                items(allEntries) { entry ->
                     val isSelected = selectedItems.contains(entry.item.title)
 
                     Surface(
@@ -2527,51 +2578,80 @@ private fun ShortcutEditorSheet(
                                 newSet.remove(entry.item.title)
                             } else if (newSet.size < 4) {
                                 newSet.add(entry.item.title)
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    "Maksimal 4 pintasan sudah dipilih",
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             }
                             selectedItems = newSet
                         },
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = if (isSelected) scheme.primaryContainer else scheme.surfaceContainerHigh,
                         contentColor = if (isSelected) scheme.onPrimaryContainer else scheme.onSurface,
+                        border = if (isSelected) BorderStroke(2.dp, scheme.primary) else null,
                         modifier = Modifier
-                            .width(100.dp)
-                            .height(100.dp)
+                            .fillMaxWidth()
+                            .height(96.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.Center,
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Icon(
-                                imageVector = entry.item.iconRes,
-                                contentDescription = null,
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            if (isSelected) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = scheme.primary,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(6.dp)
+                                        .size(18.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = "Terpilih",
+                                            tint = scheme.onPrimary,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Column(
                                 modifier = Modifier
-                                    .size(28.dp)
-                                    .padding(bottom = 8.dp)
-                            )
-                            Text(
-                                text = entry.item.title.replace("\n", " "),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                textAlign = TextAlign.Center,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                                    .fillMaxSize()
+                                    .padding(8.dp),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(
+                                    imageVector = entry.item.iconRes,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = entry.item.title.replace("\n", " "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
             Button(
                 onClick = { onSave(selectedItems.toList()) },
                 shape = RoundedCornerShape(20.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
+                    .height(52.dp)
             ) {
-                Text("Simpan Pintasan", style = MaterialTheme.typography.labelLarge)
+                Text("Simpan Pintasan (${selectedItems.size}/4)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -2600,7 +2680,7 @@ fun MainDashboardGuruPreview() {
             onOpenKaldik = {},
             onEditProfile = {},
             onLogout = {},
-            savedShortcuts = listOf("Jurnal", "Presensi", "Jadwal", "LMS"),
+            savedShortcuts = listOf("Jadwal", "LMS"),
             onSaveShortcuts = {},
             onUjianClick = {}
         )

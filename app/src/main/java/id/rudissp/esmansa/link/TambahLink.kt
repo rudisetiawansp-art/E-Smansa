@@ -1,122 +1,52 @@
 package id.rudissp.esmansa.link
 
 import android.os.Bundle
-import android.view.View
-import android.widget.ArrayAdapter
 import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.android.volley.Request
 import com.android.volley.toolbox.StringRequest
 import com.android.volley.toolbox.Volley
 import id.rudissp.esmansa.AppConstants
-import id.rudissp.esmansa.R
-import id.rudissp.esmansa.databinding.ActivityTambahLinkBinding
+import id.rudissp.esmansa.ui.theme.AppTheme
 import org.json.JSONException
 import org.json.JSONObject
 
-class TambahLink : AppCompatActivity() {
-
-    private lateinit var binding: ActivityTambahLinkBinding
+class TambahLink : ComponentActivity() {
 
     private val urlApiTambah = AppConstants.LINK
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        binding = ActivityTambahLinkBinding.inflate(layoutInflater)
-        setContentView(binding.root)
 
-        val mode = intent.getStringExtra("mode") ?: ""
-        if (mode == "editmode") {
-            binding.toolbarTambahLink.title = "Edit Link"
-            binding.toolbarTambahLink.menu.findItem(R.id.menunya_update).isVisible = true
-            binding.toolbarTambahLink.menu.findItem(R.id.menunya_simpan).isVisible = false
-
-            val judul = intent.getStringExtra("judul") ?: ""
-            val link = intent.getStringExtra("link") ?: ""
-            val kategori = intent.getStringExtra("kategori") ?: ""
-            val platform = intent.getStringExtra("platform") ?: ""
-
-            binding.etJudulLink.setText(judul)
-            binding.etUrlLink.setText(link)
-
-            // Tambahkan parameter 'false' di sini
-            binding.actvKategori.setText(kategori, false)
-            binding.actvPlatform.setText(platform, false)
-
-            // Munculkan kolom platform jika data yang diedit adalah Sosial Media
-            if (kategori == "Sosial Media") {
-                binding.tilPlatform.visibility = View.VISIBLE
-            }
-
-        } else{
-            binding.toolbarTambahLink.title = "Tambah Link"
-            binding.toolbarTambahLink.menu.findItem(R.id.menunya_update).isVisible = false
-            binding.toolbarTambahLink.menu.findItem(R.id.menunya_simpan).isVisible = true
-
-        }
-
-        setupToolbar()
-        setupDropdowns()
-
-    }
-
-    private fun setupToolbar() {
-        binding.toolbarTambahLink.setNavigationOnClickListener {
-            finish()
-        }
-
-        binding.toolbarTambahLink.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                R.id.menunya_simpan -> {
-
-                    simpanDataLink()
-                    true
-                }
-
-                R.id.menunya_update -> {
-                    //updateDataBuku()
-                    true
-                }
-
-                else -> false
+        setContent {
+            AppTheme {
+                TambahLinkScreen(
+                    onBackClick = { finish() },
+                    onSave = { judul, linkUrl, kategori, platform ->
+                        simpanDataLink(judul, linkUrl, kategori, platform)
+                    }
+                )
             }
         }
     }
 
-    private fun setupDropdowns() {
-        val listKategori = arrayOf("Reguler", "Sosial Media")
-        val adapterKategori = ArrayAdapter(this, android.R.layout.simple_list_item_1, listKategori)
-        binding.actvKategori.setAdapter(adapterKategori)
-
-        // 2. Setup Dropdown Platform
-        val listPlatform = arrayOf("Instagram", "YouTube", "Facebook", "TikTok")
-        val adapterPlatform = ArrayAdapter(this, android.R.layout.simple_list_item_1, listPlatform)
-        binding.actvPlatform.setAdapter(adapterPlatform)
-
-        // 3. Logika Menampilkan/Menyembunyikan Platform
-        binding.actvKategori.setOnItemClickListener { parent, _, position, _ ->
-            val pilihanKategori = parent.getItemAtPosition(position).toString()
-
-            if (pilihanKategori == "Sosial Media") {
-                binding.tilPlatform.visibility = View.VISIBLE
-            } else {
-                binding.tilPlatform.visibility = View.GONE
-                binding.actvPlatform.text.clear()
-            }
-        }
-    }
-
-    private fun simpanDataLink() {
-        val judul = binding.etJudulLink.text.toString().trim()
-        val linkUrl = binding.etUrlLink.text.toString().trim()
-        val kategori = binding.actvKategori.text.toString()
-        val platform = binding.actvPlatform.text.toString()
-
-        // Validasi Form Kosong
+    private fun simpanDataLink(judul: String, linkUrl: String, kategori: String, platform: String) {
         if (judul.isEmpty() || linkUrl.isEmpty() || kategori.isEmpty()) {
             Toast.makeText(this, "Judul, Link, dan Kategori wajib diisi!", Toast.LENGTH_SHORT).show()
             return
@@ -127,34 +57,27 @@ class TambahLink : AppCompatActivity() {
             return
         }
 
-        // Mulai Loading
-        binding.progressBarTambah.visibility = View.VISIBLE
-
-        // Request POST dengan Volley
         val stringRequest = object : StringRequest(
             Method.POST, urlApiTambah,
             { response ->
-                binding.progressBarTambah.visibility = View.GONE
-
                 try {
                     val jsonObject = JSONObject(response)
                     val status = jsonObject.getBoolean("status")
                     val pesan = jsonObject.getString("pesan")
 
                     if (status) {
-                        Toast.makeText(this@TambahLink, "Berhasil: $pesan", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, "Berhasil: $pesan", Toast.LENGTH_SHORT).show()
                         finish()
                     } else {
-                        Toast.makeText(this@TambahLink, "Gagal: $pesan", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, "Gagal: $pesan", Toast.LENGTH_LONG).show()
                     }
                 } catch (e: JSONException) {
                     e.printStackTrace()
-                    Toast.makeText(this@TambahLink, "Error parsing respons server", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Error parsing respons server", Toast.LENGTH_SHORT).show()
                 }
             },
             { error ->
-                binding.progressBarTambah.visibility = View.GONE
-                Toast.makeText(this@TambahLink, "Error koneksi: ${error.message}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Error koneksi: ${error.message}", Toast.LENGTH_SHORT).show()
             }
         ) {
             override fun getParams(): MutableMap<String, String> {
@@ -169,5 +92,147 @@ class TambahLink : AppCompatActivity() {
         }
 
         Volley.newRequestQueue(this).add(stringRequest)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TambahLinkScreen(
+    onBackClick: () -> Unit,
+    onSave: (String, String, String, String) -> Unit
+) {
+    var judul by remember { mutableStateOf("") }
+    var linkUrl by remember { mutableStateOf("") }
+
+    val kategoriOptions = listOf("Reguler", "Sosial Media")
+    var kategori by remember { mutableStateOf("Reguler") }
+    var kategoriExpanded by remember { mutableStateOf(false) }
+
+    val platformOptions = listOf("Instagram", "YouTube", "Facebook", "TikTok")
+    var platform by remember { mutableStateOf("") }
+    var platformExpanded by remember { mutableStateOf(false) }
+
+    Scaffold(
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = {
+                    Text(
+                        text = "Tambah Link",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBackClick) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Kembali")
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = {
+                            onSave(judul, linkUrl, kategori, platform)
+                        }
+                    ) {
+                        Icon(Icons.Default.Save, contentDescription = "Simpan")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                )
+            )
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .background(MaterialTheme.colorScheme.surface)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            OutlinedTextField(
+                value = judul,
+                onValueChange = { judul = it },
+                label = { Text("Judul Link") },
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = linkUrl,
+                onValueChange = { linkUrl = it },
+                label = { Text("URL Link") },
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            ExposedDropdownMenuBox(
+                expanded = kategoriExpanded,
+                onExpandedChange = { kategoriExpanded = !kategoriExpanded },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                OutlinedTextField(
+                    value = kategori,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Kategori") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = kategoriExpanded) },
+                    modifier = Modifier
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true)
+                        .fillMaxWidth()
+                )
+                ExposedDropdownMenu(
+                    expanded = kategoriExpanded,
+                    onDismissRequest = { kategoriExpanded = false }
+                ) {
+                    kategoriOptions.forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text(option) },
+                            onClick = {
+                                kategori = option
+                                kategoriExpanded = false
+                                if (option != "Sosial Media") {
+                                    platform = ""
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+
+            if (kategori == "Sosial Media") {
+                ExposedDropdownMenuBox(
+                    expanded = platformExpanded,
+                    onExpandedChange = { platformExpanded = !platformExpanded },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    OutlinedTextField(
+                        value = platform,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Platform Sosial Media") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = platformExpanded) },
+                        modifier = Modifier
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true)
+                            .fillMaxWidth()
+                    )
+                    ExposedDropdownMenu(
+                        expanded = platformExpanded,
+                        onDismissRequest = { platformExpanded = false }
+                    ) {
+                        platformOptions.forEach { option ->
+                            DropdownMenuItem(
+                                text = { Text(option) },
+                                onClick = {
+                                    platform = option
+                                    platformExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(32.dp))
+        }
     }
 }

@@ -1,13 +1,13 @@
 package id.rudissp.esmansa.lapor
 
 import android.content.Context
-import android.graphics.Color
-import android.system.Os.link
 import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.graphics.toColorInt
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.resource.bitmap.CenterCrop
@@ -17,22 +17,29 @@ import id.rudissp.esmansa.R
 import id.rudissp.esmansa.databinding.ItemLaporBinding
 
 class LaporAdapter(
-    private val context: Context,
-    private val list: MutableList<LaporanModel>
-) : RecyclerView.Adapter<LaporAdapter.ViewHolder>() {
+    private val context: Context
+) : ListAdapter<LaporanModel, LaporAdapter.ViewHolder>(DiffCallback) {
 
     class ViewHolder(val binding: ItemLaporBinding) :
         RecyclerView.ViewHolder(binding.root)
+
+    companion object DiffCallback : DiffUtil.ItemCallback<LaporanModel>() {
+        override fun areItemsTheSame(oldItem: LaporanModel, newItem: LaporanModel): Boolean {
+            return oldItem.idLaporan == newItem.idLaporan
+        }
+
+        override fun areContentsTheSame(oldItem: LaporanModel, newItem: LaporanModel): Boolean {
+            return oldItem == newItem
+        }
+    }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val binding = ItemLaporBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         return ViewHolder(binding)
     }
 
-    override fun getItemCount(): Int = list.size
-
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-        val laporan = list[position]
+        val laporan = getItem(position)
         with(receiver = holder.binding) {
 
             // Set Teks Dasar

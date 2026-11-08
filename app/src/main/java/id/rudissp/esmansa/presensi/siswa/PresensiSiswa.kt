@@ -35,8 +35,6 @@ import id.rudissp.esmansa.AppConstants
 import id.rudissp.esmansa.R
 import id.rudissp.esmansa.databinding.ActivityPresensiSiswaBinding
 import id.rudissp.esmansa.siswa.EditSiswa
-import id.rudissp.esmansa.siswa.SiswaGW
-import id.rudissp.esmansa.siswa.SiswaGWAdapter
 import org.json.JSONArray
 import java.net.URLEncoder
 import java.util.concurrent.atomic.AtomicInteger

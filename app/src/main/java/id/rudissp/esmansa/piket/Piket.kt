@@ -137,7 +137,7 @@ class Piket : ComponentActivity() {
                             )
                         )
                     }
-                } catch (e: Exception) {
+                } catch (_: Exception) {
                     Toast.makeText(this, "Gagal parsing data", Toast.LENGTH_SHORT).show()
                 }
             },
@@ -365,7 +365,7 @@ fun PiketScreen(
                                 }
                             }
 
-                            // Selected Month Group Container (Surface without individual item cards)
+                            // Selected Month Group Container (Grouped List Container)
                             if (currentRecords.isNotEmpty()) {
                                 item {
                                     Surface(
@@ -373,25 +373,9 @@ fun PiketScreen(
                                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Column(
-                                            modifier = Modifier.padding(vertical = 8.dp)
-                                        ) {
+                                        Column {
                                             currentRecords.forEachIndexed { index, piket ->
                                                 ListItem(
-                                                    headlineContent = {
-                                                        Text(
-                                                            text = piket.nama,
-                                                            style = MaterialTheme.typography.bodyLarge,
-                                                            fontWeight = FontWeight.SemiBold
-                                                        )
-                                                    },
-                                                    supportingContent = {
-                                                        Text(
-                                                            text = "Tanggal: ${piket.tanggal} • ID: ${piket.id}",
-                                                            style = MaterialTheme.typography.bodyMedium,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                        )
-                                                    },
                                                     leadingContent = {
                                                         Surface(
                                                             shape = CircleShape,
@@ -407,9 +391,23 @@ fun PiketScreen(
                                                             }
                                                         }
                                                     },
+                                                    content = {
+                                                        Text(
+                                                            text = piket.nama,
+                                                            style = MaterialTheme.typography.bodyLarge,
+                                                            fontWeight = FontWeight.SemiBold
+                                                        )
+                                                    },
+                                                    supportingContent = {
+                                                        Text(
+                                                            text = "Tanggal: ${piket.tanggal}",
+                                                            style = MaterialTheme.typography.bodyMedium,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    },
                                                     colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                                                 )
-                                                if (index < currentRecords.size - 1) {
+                                                if (index < currentRecords.lastIndex) {
                                                     HorizontalDivider(
                                                         modifier = Modifier.padding(horizontal = 16.dp),
                                                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
@@ -518,7 +516,7 @@ fun PiketScreen(
     }
 }
 
-@androidx.annotation.OptIn(androidx.camera.core.ExperimentalGetImage::class)
+@androidx.annotation.OptIn(ExperimentalGetImage::class)
 private fun readImageProxy(
     imageProxy: ImageProxy,
     barcodeScanner: com.google.mlkit.vision.barcode.BarcodeScanner,

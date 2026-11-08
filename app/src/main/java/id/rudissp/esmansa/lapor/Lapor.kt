@@ -23,7 +23,6 @@ class Lapor : AppCompatActivity() {
     lateinit var prefs: SharedPreferences
 
     private lateinit var laporAdapter: LaporAdapter
-    private val listLaporan = ArrayList<LaporanModel>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -33,7 +32,7 @@ class Lapor : AppCompatActivity() {
         setContentView(binding.root)
 
         binding.rvLapor.layoutManager = LinearLayoutManager(this)
-        laporAdapter = LaporAdapter(this, listLaporan)
+        laporAdapter = LaporAdapter(this)
         binding.rvLapor.adapter = laporAdapter
 
         binding.toolbarnyaLapor.setNavigationOnClickListener {
@@ -54,7 +53,6 @@ class Lapor : AppCompatActivity() {
         val urlApi = AppConstants.GETLAPOR+"?nip=$nipGuru"
 
         binding.progressBarLapor.visibility = View.VISIBLE
-        listLaporan.clear()
 
         val request = JsonObjectRequest(
             Request.Method.GET, urlApi, null,
@@ -65,7 +63,7 @@ class Lapor : AppCompatActivity() {
                     val status = response.getString("status")
                     if (status == "success") {
                         val jsonArray = response.getJSONArray("data")
-                        listLaporan.clear()
+                        val newList = ArrayList<LaporanModel>()
 
                         for (i in 0 until jsonArray.length()) {
                             val dataObj = jsonArray.getJSONObject(i)
@@ -81,11 +79,11 @@ class Lapor : AppCompatActivity() {
                                 dataObj.getString("nama_pelapor"),
                                 dataObj.getString("foto_url")
                             )
-                            listLaporan.add(laporan)
+                            newList.add(laporan)
                         }
 
-                        // Beri tahu adapter kalau data sudah masuk
-                        laporAdapter.notifyDataSetChanged()
+                        // Gunakan submitList dengan DiffUtil untuk update performa tinggi
+                        laporAdapter.submitList(newList)
 
                     } else {
 

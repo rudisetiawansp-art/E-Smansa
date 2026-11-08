@@ -27,6 +27,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,12 +46,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.filled.CalendarToday
@@ -66,7 +66,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
@@ -80,16 +79,19 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SearchBar
+import androidx.compose.material3.SearchBarDefaults
+import androidx.compose.material3.SearchBarValue
+import androidx.compose.material3.ExpandedFullScreenSearchBar
+import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview as ComposePreview
@@ -98,11 +100,14 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -110,7 +115,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.android.volley.Request
@@ -134,6 +138,16 @@ class JurnalActivity : ComponentActivity() {
 
     private lateinit var prefs: SharedPreferences
     private lateinit var cameraExecutor: ExecutorService
+
+    private val requestCameraPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            isScanningState.value = true
+        } else {
+            Toast.makeText(this, "Izin kamera diperlukan untuk scan QR", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     // Reactive State Variables
     private val jurnalListState = mutableStateListOf<JurnalModel>()
@@ -391,16 +405,7 @@ class JurnalActivity : ComponentActivity() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             isScanningState.value = true
         } else {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), 101)
-        }
-    }
-
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 101 && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            isScanningState.value = true
-        } else {
-            Toast.makeText(this, "Izin kamera diperlukan untuk scan QR", Toast.LENGTH_SHORT).show()
+            requestCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
         }
     }
 
@@ -430,7 +435,6 @@ fun formatTanggalIndo(tanggal: String): String {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun JurnalScreen(
     mode: String,
@@ -459,51 +463,221 @@ fun JurnalScreen(
 ) {
     var itemToDelete by remember { mutableStateOf<JurnalModel?>(null) }
 
-    Scaffold(
-        topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    Text(
-                        text = if (mode == "individu") currentUser.ifBlank { "Jurnal Saya" } else "Jurnal Semua Guru",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Kembali"
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+    // Search & Filter State
+    val searchBarState = rememberSearchBarState()
+    val textFieldState = rememberTextFieldState()
+    val scope = rememberCoroutineScope()
+
+    val scheme = MaterialTheme.colorScheme
+
+    // Logic filter pencarian teks
+    val filteredJurnalList = remember(textFieldState.text, jurnalList) {
+        if (textFieldState.text.isBlank()) jurnalList
+        else jurnalList.filter {
+            it.kelas.contains(textFieldState.text, ignoreCase = true) ||
+                    it.mapel.contains(textFieldState.text, ignoreCase = true) ||
+                    it.materi.contains(textFieldState.text, ignoreCase = true)
+        }
+    }
+
+    val filteredJurnalListAll = remember(textFieldState.text, jurnalListAll) {
+        if (textFieldState.text.isBlank()) jurnalListAll
+        else jurnalListAll.filter {
+            it.kelas.contains(textFieldState.text, ignoreCase = true) ||
+                    it.mapel.contains(textFieldState.text, ignoreCase = true) ||
+                    it.materi.contains(textFieldState.text, ignoreCase = true)
+        }
+    }
+
+    val inputField = @Composable {
+        SearchBarDefaults.InputField(
+            textFieldState = textFieldState,
+            searchBarState = searchBarState,
+            onSearch = {
+                scope.launch { searchBarState.animateToCollapsed() }
+            },
+            placeholder = {
+                Text(
+                    text = "Cari kelas, mapel, atau materi...",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-            )
+            },
+            leadingIcon = {
+                IconButton(
+                    onClick = {
+                        if (searchBarState.currentValue == SearchBarValue.Expanded) {
+                            scope.launch { searchBarState.animateToCollapsed() }
+                        } else {
+                            onBackClick()
+                        }
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Kembali"
+                    )
+                }
+            },
+            trailingIcon = {
+                if (textFieldState.text.isNotEmpty()) {
+                    IconButton(onClick = { textFieldState.clearText() }) {
+                        Icon(Icons.Default.Close, contentDescription = "Hapus teks")
+                    }
+                } else if (searchBarState.currentValue != SearchBarValue.Expanded) {
+                    Icon(
+                        Icons.Default.Search,
+                        contentDescription = null,
+                        tint = scheme.onSurfaceVariant
+                    )
+                }
+            }
+        )
+    }
+
+    Scaffold(
+        containerColor = scheme.surface,
+        topBar = {
+            Surface(
+                color = scheme.surface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                ) {
+                    SearchBar(
+                        state = searchBarState,
+                        inputField = inputField,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = SearchBarDefaults.colors(
+                            containerColor = scheme.surfaceContainerHigh
+                        )
+                    )
+
+                    ExpandedFullScreenSearchBar(
+                        state = searchBarState,
+                        inputField = inputField
+                    ) {
+                        // Overlay Hasil Pencarian Teks Lokal
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(vertical = 8.dp)
+                        ) {
+                            if (mode == "individu") {
+                                items(filteredJurnalList) { item ->
+                                    ListItem(
+                                        leadingContent = {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = scheme.secondaryContainer,
+                                                modifier = Modifier.size(40.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Book,
+                                                    contentDescription = null,
+                                                    tint = scheme.onSecondaryContainer,
+                                                    modifier = Modifier.padding(8.dp)
+                                                )
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                scope.launch { searchBarState.animateToCollapsed() }
+                                                onEditJurnal(item)
+                                            },
+                                        content = {
+                                            Text(
+                                                item.materi,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        supportingContent = {
+                                            Text("${item.kelas} • ${item.mapel}")
+                                        }
+                                    )
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                        color = scheme.outlineVariant.copy(alpha = 0.4f)
+                                    )
+                                }
+                            } else {
+                                items(filteredJurnalListAll) { item ->
+                                    ListItem(
+                                        leadingContent = {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = scheme.secondaryContainer,
+                                                modifier = Modifier.size(40.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Book,
+                                                    contentDescription = null,
+                                                    tint = scheme.onSecondaryContainer,
+                                                    modifier = Modifier.padding(8.dp)
+                                                )
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                scope.launch { searchBarState.animateToCollapsed() }
+                                            },
+                                        content = {
+                                            Text(
+                                                item.materi,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        supportingContent = {
+                                            Text("${item.kelas} • ${item.mapel}")
+                                        }
+                                    )
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                        color = scheme.outlineVariant.copy(alpha = 0.4f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         },
         floatingActionButton = {
-            if (mode == "individu" && !isScanning) {
+            AnimatedVisibility(
+                visible = mode == "individu" && !isScanning && searchBarState.currentValue != SearchBarValue.Expanded,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
                 Column(
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // FAB Tambah Tugas
+                    // FAB Tambah Tugas dengan Expressive Radius (16.dp -> 20.dp untuk proporsi)
                     FloatingActionButton(
                         onClick = onAddTugas,
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        shape = RoundedCornerShape(16.dp)
+                        containerColor = scheme.secondaryContainer,
+                        contentColor = scheme.onSecondaryContainer,
+                        shape = RoundedCornerShape(20.dp)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.Assignment,
                                 contentDescription = "Tambah Tugas"
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "Tugas",
                                 style = MaterialTheme.typography.labelLarge,
@@ -512,7 +686,7 @@ fun JurnalScreen(
                         }
                     }
 
-                    // Extended FAB Scan / Tambah Jurnal
+                    // Extended FAB Scan / Tambah Jurnal (28.dp Radius Expressive)
                     ExtendedFloatingActionButton(
                         onClick = onStartScan,
                         icon = {
@@ -522,9 +696,9 @@ fun JurnalScreen(
                             )
                         },
                         text = { Text("Scan QR", fontWeight = FontWeight.Bold) },
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        shape = RoundedCornerShape(20.dp)
+                        containerColor = scheme.primaryContainer,
+                        contentColor = scheme.onPrimaryContainer,
+                        shape = RoundedCornerShape(28.dp)
                     )
                 }
             }
@@ -534,11 +708,11 @@ fun JurnalScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .background(MaterialTheme.colorScheme.surface)
+                .background(scheme.surface)
         ) {
             if (isLoading && !isRefreshing) {
                 ExpressiveLoadingView(
-                    message = if (mode == "individu") "Memuat data jurnal anda..." else "Memproses data jurnal..."
+                    message = if (mode == "individu") "Memuat data jurnal anda..." else "Memproses data pencarian..."
                 )
             } else {
                 PullToRefreshBox(
@@ -548,16 +722,14 @@ fun JurnalScreen(
                 ) {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp) // Spasi lebih lega khas M3
                     ) {
                         // Section 1: Hero Card / Search Filter
                         if (mode == "individu") {
                             item {
                                 JurnalHeroSummaryCard(
-                                    jurnalList = jurnalList,
-                                    onStartScan = onStartScan,
-                                    onAddTugas = onAddTugas
+                                    jurnalList = jurnalList
                                 )
                             }
                         } else {
@@ -575,17 +747,28 @@ fun JurnalScreen(
                             }
                         }
 
-                        // Section 2: Journal List Data
+                        // Section 2: Header Daftar
+                        item {
+                            val count = if (mode == "individu") filteredJurnalList.size else filteredJurnalListAll.size
+                            Text(
+                                text = "Daftar Jurnal ($count)",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = scheme.onSurface,
+                                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                            )
+                        }
+
+                        // Section 3: Journal List Data
                         if (mode == "individu") {
-                            if (jurnalList.isEmpty()) {
+                            if (filteredJurnalList.isEmpty()) {
                                 item {
                                     EmptyJurnalView(
                                         title = "Belum Ada Jurnal",
-                                        description = "Belum ada catatan jurnal yang tersimpan. Tekan 'Scan QR Kelas' untuk menambah jurnal baru."
+                                        description = "Belum ada catatan jurnal yang tersimpan. Tekan 'Scan QR' untuk menambah jurnal baru."
                                     )
                                 }
                             } else {
-                                items(jurnalList, key = { it.id }) { item ->
+                                items(filteredJurnalList, key = { it.id }) { item ->
                                     JurnalCardItem(
                                         jurnal = item,
                                         onEdit = { onEditJurnal(item) },
@@ -594,7 +777,7 @@ fun JurnalScreen(
                                 }
                             }
                         } else {
-                            if (jurnalListAll.isEmpty()) {
+                            if (filteredJurnalListAll.isEmpty()) {
                                 item {
                                     EmptyJurnalView(
                                         title = "Cari Jurnal Guru",
@@ -602,14 +785,14 @@ fun JurnalScreen(
                                     )
                                 }
                             } else {
-                                items(jurnalListAll) { item ->
+                                items(filteredJurnalListAll) { item ->
                                     JurnalCardAllItem(jurnal = item)
                                 }
                             }
                         }
 
                         item {
-                            Spacer(modifier = Modifier.height(72.dp))
+                            Spacer(modifier = Modifier.height(88.dp)) // Ruang untuk FAB bertumpuk
                         }
                     }
                 }
@@ -642,7 +825,7 @@ fun JurnalScreen(
                                 itemToDelete = null
                             }
                         ) {
-                            Text("Hapus", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                            Text("Hapus", color = scheme.error, fontWeight = FontWeight.Bold)
                         }
                     },
                     dismissButton = {
@@ -663,135 +846,120 @@ fun JurnalScreen(
 @Composable
 fun JurnalHeroSummaryCard(
     jurnalList: List<JurnalModel>,
-    onStartScan: () -> Unit,
-    onAddTugas: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val totalJurnal = jurnalList.size
     val totalTugas = jurnalList.count { it.materi.equals("TUGAS", ignoreCase = true) }
     val totalReguler = totalJurnal - totalTugas
     val latestJurnal = jurnalList.firstOrNull()
+    val scheme = MaterialTheme.colorScheme
 
-    Surface(
+    ElevatedCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.40f),
-        border = CardDefaults.outlinedCardBorder()
+        shape = RoundedCornerShape(32.dp),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = scheme.primaryContainer
+        ),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp)
     ) {
         Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            modifier = Modifier.padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(42.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Notes,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-                    Column {
-                        Text(
-                            text = "Ringkasan Jurnal",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Statistik Aktivitas Mengajar",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Ringkasan Jurnal",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = scheme.onPrimaryContainer
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Statistik Aktivitas Mengajar",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onPrimaryContainer.copy(alpha = 0.8f)
+                    )
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f)
+                    shape = CircleShape,
+                    color = scheme.primary,
+                    modifier = Modifier.size(48.dp)
                 ) {
-                    Text(
-                        text = "$totalJurnal Total",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Notes,
+                            contentDescription = null,
+                            tint = scheme.onPrimary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.4f))
 
             // Metrics Cards FlowRow
-            FlowRow(
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 MetricChip(
                     title = "Reguler",
                     value = "$totalReguler Jurnal",
                     icon = Icons.Rounded.School,
-                    containerColor = MaterialTheme.colorScheme.surface
+                    containerColor = scheme.surface,
+                    modifier = Modifier.weight(1f)
                 )
                 MetricChip(
                     title = "Tugas",
                     value = "$totalTugas Tugas",
                     icon = Icons.AutoMirrored.Rounded.Assignment,
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+                    containerColor = scheme.surface,
+                    modifier = Modifier.weight(1f)
                 )
             }
 
             if (latestJurnal != null) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                    shape = RoundedCornerShape(20.dp),
+                    color = scheme.surface,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Schedule,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
+                            tint = scheme.secondary,
+                            modifier = Modifier.size(24.dp)
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Terakhir: ${latestJurnal.kelas} • ${latestJurnal.mapel}",
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = scheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${formatTanggalIndo(latestJurnal.tanggal)} (Jam ke ${latestJurnal.jamke1}-${latestJurnal.jamke2})",
+                                text = "${formatTanggalIndo(latestJurnal.tanggal)} (Jam ${latestJurnal.jamke1}-${latestJurnal.jamke2})",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = scheme.onSurfaceVariant
                             )
                         }
                     }
                 }
             }
-
         }
     }
 }
@@ -804,33 +972,34 @@ fun MetricChip(
     containerColor: Color,
     modifier: Modifier = Modifier
 ) {
+    val scheme = MaterialTheme.colorScheme
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         color = containerColor
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp)
+                tint = scheme.primary,
+                modifier = Modifier.size(20.dp)
             )
             Column {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = scheme.onSurfaceVariant
                 )
                 Text(
                     text = value,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = scheme.onSurface
                 )
             }
         }
@@ -855,6 +1024,7 @@ fun JurnalFilterCard(
 ) {
     val context = LocalContext.current
     var expandedGuruMenu by remember { mutableStateOf(false) }
+    val scheme = MaterialTheme.colorScheme
 
     fun showDatePicker(onDateSelected: (String) -> Unit) {
         val calendar = Calendar.getInstance()
@@ -872,31 +1042,32 @@ fun JurnalFilterCard(
 
     ElevatedCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
+            containerColor = scheme.surfaceContainerLow
+        ),
+        elevation = CardDefaults.elevatedCardElevation(0.dp)
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text(
-                text = "Cari Jurnal Guru",
+                text = "Pencarian Spesifik",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
+                color = scheme.primary
             )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 OutlinedTextField(
                     value = tglDari,
                     onValueChange = {},
                     readOnly = true,
-                    label = { Text("Dari") },
+                    label = { Text("Tanggal Dari") },
                     trailingIcon = {
                         IconButton(onClick = { showDatePicker(onTglDariChange) }) {
                             Icon(Icons.Default.CalendarToday, contentDescription = "Pilih Tanggal Dari")
@@ -905,10 +1076,10 @@ fun JurnalFilterCard(
                     modifier = Modifier
                         .weight(1f)
                         .clickable { showDatePicker(onTglDariChange) },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outline
+                        focusedBorderColor = scheme.primary,
+                        unfocusedBorderColor = scheme.outline
                     )
                 )
 
@@ -925,10 +1096,10 @@ fun JurnalFilterCard(
                     modifier = Modifier
                         .weight(1f)
                         .clickable { showDatePicker(onTglSampaiChange) },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outline
+                        focusedBorderColor = scheme.primary,
+                        unfocusedBorderColor = scheme.outline
                     )
                 )
             }
@@ -942,17 +1113,18 @@ fun JurnalFilterCard(
                     value = selectedGuru,
                     onValueChange = {},
                     readOnly = true,
-                    label = { Text("Nama Guru") },
+                    label = { Text("Pilih Nama Guru") },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedGuruMenu) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-                    shape = RoundedCornerShape(14.dp)
+                    shape = RoundedCornerShape(16.dp)
                 )
 
                 ExposedDropdownMenu(
                     expanded = expandedGuruMenu,
-                    onDismissRequest = { expandedGuruMenu = false }
+                    onDismissRequest = { expandedGuruMenu = false },
+                    shape = RoundedCornerShape(16.dp)
                 ) {
                     guruList.forEach { guru ->
                         DropdownMenuItem(
@@ -970,22 +1142,22 @@ fun JurnalFilterCard(
                 onClick = onSearch,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp),
-                shape = RoundedCornerShape(16.dp),
+                    .height(52.dp),
+                shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary
+                    containerColor = scheme.primary
                 )
             ) {
                 Icon(Icons.Default.Search, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Cari Jurnal", fontWeight = FontWeight.Bold)
+                Text("Terapkan Filter", fontWeight = FontWeight.Bold)
             }
         }
     }
 }
 
 /**
- * Item Card untuk Jurnal Individu User
+ * Item Card untuk Jurnal Individu User (Expressive ElevatedCard)
  */
 @Composable
 fun JurnalCardItem(
@@ -995,25 +1167,26 @@ fun JurnalCardItem(
     modifier: Modifier = Modifier
 ) {
     var showMenu by remember { mutableStateOf(false) }
+    val scheme = MaterialTheme.colorScheme
     val isTugas = jurnal.materi.equals("TUGAS", ignoreCase = true)
 
-    OutlinedCard(
+    ElevatedCard(
         modifier = modifier
             .fillMaxWidth()
             .clickable { onEdit() },
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.outlinedCardColors(
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.elevatedCardColors(
             containerColor = if (isTugas) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+                scheme.primaryContainer.copy(alpha = 0.3f)
             } else {
-                MaterialTheme.colorScheme.surface
+                scheme.surfaceContainerLowest
             }
         ),
-        border = CardDefaults.outlinedCardBorder()
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp)
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Header Row: Kelas Badge, Jam Ke, Options
             Row(
@@ -1026,29 +1199,29 @@ fun JurnalCardItem(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (isTugas) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer
+                        shape = CircleShape,
+                        color = if (isTugas) scheme.primary else scheme.secondaryContainer
                     ) {
                         Text(
                             text = jurnal.kelas,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.ExtraBold,
-                            color = if (isTugas) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            color = if (isTugas) scheme.onPrimary else scheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
                     }
 
                     if (isTugas) {
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.tertiaryContainer
+                            shape = CircleShape,
+                            color = scheme.tertiaryContainer
                         ) {
                             Text(
                                 text = "TUGAS",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                color = scheme.onTertiaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             )
                         }
                     }
@@ -1056,7 +1229,7 @@ fun JurnalCardItem(
                     Text(
                         text = "Jam ${jurnal.jamke1}-${jurnal.jamke2}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = scheme.onSurfaceVariant,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -1066,13 +1239,14 @@ fun JurnalCardItem(
                         Icon(
                             imageVector = Icons.Default.MoreVert,
                             contentDescription = "Opsi",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = scheme.onSurfaceVariant
                         )
                     }
 
                     DropdownMenu(
                         expanded = showMenu,
-                        onDismissRequest = { showMenu = false }
+                        onDismissRequest = { showMenu = false },
+                        shape = RoundedCornerShape(16.dp)
                     ) {
                         DropdownMenuItem(
                             text = { Text("Edit Jurnal") },
@@ -1085,9 +1259,9 @@ fun JurnalCardItem(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Hapus Jurnal", color = MaterialTheme.colorScheme.error) },
+                            text = { Text("Hapus Jurnal", color = scheme.error) },
                             leadingIcon = {
-                                Icon(Icons.Rounded.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                                Icon(Icons.Rounded.Delete, contentDescription = null, tint = scheme.error)
                             },
                             onClick = {
                                 showMenu = false
@@ -1098,25 +1272,25 @@ fun JurnalCardItem(
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-
             // Body
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = jurnal.mapel,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = scheme.onSurface
                 )
 
                 Text(
                     text = jurnal.materi,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = scheme.onSurfaceVariant,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
             }
+
+            HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.4f))
 
             // Footer info
             Row(
@@ -1127,14 +1301,14 @@ fun JurnalCardItem(
                 Text(
                     text = formatTanggalIndo(jurnal.tanggal),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline
+                    color = scheme.outline
                 )
 
                 if (jurnal.kehadiran.isNotBlank()) {
                     Text(
                         text = "Hadir: ${jurnal.kehadiran}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = scheme.primary,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -1151,16 +1325,18 @@ fun JurnalCardAllItem(
     jurnal: JurnalModelAll,
     modifier: Modifier = Modifier
 ) {
-    OutlinedCard(
+    val scheme = MaterialTheme.colorScheme
+    ElevatedCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.outlinedCardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        )
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = scheme.surfaceContainerLowest
+        ),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp)
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1169,56 +1345,56 @@ fun JurnalCardAllItem(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer
+                        shape = CircleShape,
+                        color = scheme.primaryContainer
                     ) {
                         Text(
                             text = jurnal.kelas,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            color = scheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
                     }
 
                     Text(
                         text = "Jam ${jurnal.jamke1}-${jurnal.jamke2}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = scheme.onSurfaceVariant
                     )
                 }
 
                 Text(
-                    text = jurnal.tanggal,
+                    text = formatTanggalIndo(jurnal.tanggal),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline
+                    color = scheme.outline
                 )
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.4f))
 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = jurnal.nama,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    color = scheme.primary
                 )
 
                 Text(
                     text = jurnal.mapel,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = scheme.onSurface
                 )
 
                 Text(
                     text = jurnal.materi,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = scheme.onSurfaceVariant
                 )
             }
         }
@@ -1243,6 +1419,7 @@ fun ExpressiveLoadingView(
         ),
         label = "loading progress"
     )
+    val scheme = MaterialTheme.colorScheme
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -1254,10 +1431,10 @@ fun ExpressiveLoadingView(
             modifier = Modifier.padding(24.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = 4.dp,
-                modifier = Modifier.size(80.dp)
+                shape = RoundedCornerShape(28.dp),
+                color = scheme.surfaceContainerHigh,
+                tonalElevation = 2.dp,
+                modifier = Modifier.size(88.dp)
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
@@ -1267,13 +1444,13 @@ fun ExpressiveLoadingView(
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(24.dp))
 
             Text(
                 text = message,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = scheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
         }
@@ -1289,48 +1466,49 @@ fun EmptyJurnalView(
     description: String,
     modifier: Modifier = Modifier
 ) {
+    val scheme = MaterialTheme.colorScheme
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 24.dp),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+        shape = RoundedCornerShape(32.dp),
+        color = scheme.surfaceContainerLow
     ) {
         Column(
-            modifier = Modifier.padding(24.dp),
+            modifier = Modifier.padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                modifier = Modifier.size(64.dp)
+                color = scheme.primaryContainer.copy(alpha = 0.5f),
+                modifier = Modifier.size(72.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Rounded.Book,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(32.dp)
+                        tint = scheme.primary,
+                        modifier = Modifier.size(36.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = scheme.onSurface
             )
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             Text(
                 text = description,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = scheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
         }
@@ -1439,15 +1617,15 @@ fun CameraQrScannerOverlay(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(20.dp),
                     color = Color.Black.copy(alpha = 0.6f)
                 ) {
                     Text(
-                        text = "Arahkan Kamera ke QR Kode Kelas",
+                        text = "Arahkan ke QR Kelas",
                         color = Color.White,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
                     )
                 }
 

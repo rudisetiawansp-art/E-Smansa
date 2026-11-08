@@ -18,6 +18,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,43 +28,45 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExpandedFullScreenSearchBar
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SearchBarValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -74,10 +78,10 @@ import androidx.compose.ui.unit.dp
 import com.android.volley.Response
 import com.android.volley.toolbox.StringRequest
 import com.android.volley.toolbox.Volley
-import com.google.android.material.loadingindicator.LoadingIndicator
 import id.rudissp.esmansa.AppConstants
-import id.rudissp.esmansa.ui.theme.AppTheme
 import id.rudissp.esmansa.loading.LoadingInd
+import id.rudissp.esmansa.ui.theme.AppTheme
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 data class LmsModel(
@@ -188,7 +192,6 @@ class LMS : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LMSScreen(
     namaGuru: String,
@@ -200,51 +203,138 @@ fun LMSScreen(
     onItemClick: (LmsModel) -> Unit,
     onAddTugas: () -> Unit
 ) {
-    var searchQuery by remember { mutableStateOf("") }
-    var searchActive by remember { mutableStateOf(false) }
+    val searchBarState = rememberSearchBarState()
+    val textFieldState = rememberTextFieldState()
+    val scope = rememberCoroutineScope()
+    val scheme = MaterialTheme.colorScheme
 
-    val filteredList = remember(searchQuery, listLms) {
-        if (searchQuery.isBlank()) listLms
+    val filteredList = remember(textFieldState.text, listLms) {
+        if (textFieldState.text.isBlank()) listLms
         else listLms.filter {
-            it.judul.contains(searchQuery, ignoreCase = true) ||
-            it.mapel.contains(searchQuery, ignoreCase = true) ||
-            it.daftarKelas.contains(searchQuery, ignoreCase = true) ||
-            it.jenis.contains(searchQuery, ignoreCase = true)
+            it.judul.contains(textFieldState.text, ignoreCase = true) ||
+                    it.mapel.contains(textFieldState.text, ignoreCase = true) ||
+                    it.daftarKelas.contains(textFieldState.text, ignoreCase = true) ||
+                    it.jenis.contains(textFieldState.text, ignoreCase = true)
         }
     }
 
-    Scaffold(
-        topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    Text(
-                        text = "LMS (Tugas & Materi)",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Kembali"
-                        )
+    val inputField = @Composable {
+        SearchBarDefaults.InputField(
+            textFieldState = textFieldState,
+            searchBarState = searchBarState,
+            onSearch = {
+                scope.launch { searchBarState.animateToCollapsed() }
+            },
+            // Hapus parameter `expanded` dan `onExpandedChange`
+            placeholder = { Text("Cari...") },
+            leadingIcon = {
+                IconButton(
+                    onClick = {
+                        if (searchBarState.currentValue == SearchBarValue.Expanded) {
+                            scope.launch { searchBarState.animateToCollapsed() }
+                        } else {
+                            onBackClick()
+                        }
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                )
-            )
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Kembali"
+                    )
+                }
+            },
+            trailingIcon = {
+                if (textFieldState.text.isNotEmpty()) {
+                    IconButton(onClick = { textFieldState.clearText() }) {
+                        Icon(Icons.Default.Close, contentDescription = "Hapus")
+                    }
+                } else if (searchBarState.currentValue != SearchBarValue.Expanded) {
+                    Icon(
+                        Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = scheme.onSurfaceVariant
+                    )
+                }
+            }
+        )
+    }
+
+    Scaffold(
+        containerColor = scheme.surface,
+        topBar = {
+            Surface(
+                color = scheme.surface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                ) {
+                    SearchBar(
+                        state = searchBarState,
+                        inputField = inputField,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = SearchBarDefaults.colors(
+                            containerColor = scheme.surfaceContainerHigh
+                        )
+                    )
+
+                    ExpandedFullScreenSearchBar(
+                        state = searchBarState,
+                        inputField = inputField
+                    ) {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(filteredList) { item ->
+                                val isMateri = item.jenis.equals("materi", ignoreCase = true)
+                                ListItem(
+                                    leadingContent = {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = if (isMateri) scheme.secondaryContainer else scheme.errorContainer,
+                                            modifier = Modifier.size(40.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isMateri) Icons.AutoMirrored.Rounded.MenuBook else Icons.AutoMirrored.Rounded.Assignment,
+                                                contentDescription = null,
+                                                tint = if (isMateri) scheme.secondary else scheme.error,
+                                                modifier = Modifier.padding(8.dp)
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            scope.launch { searchBarState.animateToCollapsed() }
+                                            textFieldState.clearText()
+                                            onItemClick(item)
+                                        },
+                                    content = {
+                                        Text(item.judul, fontWeight = FontWeight.Bold)
+                                    },
+                                    supportingContent = {
+                                        Text("${item.mapel} • ${item.daftarKelas}")
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onAddTugas,
                 icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                text = { Text("Buat", fontWeight = FontWeight.Bold) },
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                text = { Text("Buat Baru", fontWeight = FontWeight.Bold) },
+                containerColor = scheme.primaryContainer,
+                contentColor = scheme.onPrimaryContainer,
                 shape = RoundedCornerShape(20.dp)
             )
         }
@@ -253,109 +343,41 @@ fun LMSScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .background(MaterialTheme.colorScheme.surface)
+                .background(scheme.surface)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-            ) {
-                // Material 3 SearchBar
-                SearchBar(
-                    inputField = {
-                        SearchBarDefaults.InputField(
-                            query = searchQuery,
-                            onQueryChange = { searchQuery = it },
-                            onSearch = { searchActive = false },
-                            expanded = searchActive,
-                            onExpandedChange = { searchActive = it },
-                            placeholder = { Text("Cari ...") },
-                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                            trailingIcon = {
-                                if (searchActive) {
-                                    IconButton(
-                                        onClick = {
-                                            if (searchQuery.isNotEmpty()) {
-                                                searchQuery = ""
-                                            } else {
-                                                searchActive = false
-                                            }
-                                        }
-                                    ) {
-                                        Icon(Icons.Default.Close, contentDescription = "Tutup")
-                                    }
-                                }
-                            }
-                        )
-                    },
-                    expanded = searchActive,
-                    onExpandedChange = { searchActive = it },
-                    modifier = Modifier.fillMaxWidth()
+            if (isLoading && !isRefreshing) {
+                ExpressiveLoadingView(message = "Memuat data LMS...")
+            } else {
+                PullToRefreshBox(
+                    isRefreshing = isRefreshing,
+                    onRefresh = onRefresh,
+                    modifier = Modifier.fillMaxSize()
                 ) {
                     LazyColumn(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        items(filteredList) { item ->
-                            ListItem(
-                                headlineContent = { Text(item.judul, fontWeight = FontWeight.Bold) },
-                                supportingContent = { Text("${item.mapel} • ${item.daftarKelas}") },
-                                leadingContent = {
-                                    Icon(
-                                        imageVector = if (item.jenis.equals("materi", true)) Icons.AutoMirrored.Rounded.MenuBook else Icons.AutoMirrored.Rounded.Assignment,
-                                        contentDescription = null,
-                                        tint = if (item.jenis.equals("materi", true)) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
-                                    )
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        searchActive = false
-                                        searchQuery = ""
-                                        onItemClick(item)
-                                    }
+                        item {
+                            LmsHeroSummaryCard(
+                                namaGuru = namaGuru,
+                                listLms = listLms
                             )
                         }
-                    }
-                }
 
-                Spacer(modifier = Modifier.height(12.dp))
-
-                if (isLoading && !isRefreshing) {
-                    ExpressiveLoadingView(message = "Memuat data LMS...")
-                } else {
-                    PullToRefreshBox(
-                        isRefreshing = isRefreshing,
-                        onRefresh = onRefresh,
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(bottom = 80.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
+                        if (filteredList.isEmpty()) {
                             item {
-                                LmsHeroSummaryCard(
-                                    namaGuru = namaGuru,
-                                    listLms = listLms
+                                EmptyLmsView(
+                                    title = "Belum Ada Tugas / Materi",
+                                    description = "Belum ada catatan tugas atau materi yang tersedia saat ini."
                                 )
                             }
-
-                            if (filteredList.isEmpty()) {
-                                item {
-                                    EmptyLmsView(
-                                        title = "Belum Ada Tugas / Materi",
-                                        description = "Belum ada catatan tugas atau materi yang tersedia saat ini."
-                                    )
-                                }
-                            } else {
-                                itemsIndexed(filteredList, key = { index, item -> "${item.idTugas}_$index" }) { _, item ->
-                                    LmsCardItem(
-                                        item = item,
-                                        onClick = { onItemClick(item) }
-                                    )
-                                }
+                        } else {
+                            itemsIndexed(filteredList, key = { index, item -> "${item.idTugas}_$index" }) { _, item ->
+                                LmsCardItem(
+                                    item = item,
+                                    onClick = { onItemClick(item) }
+                                )
                             }
                         }
                     }
@@ -374,16 +396,19 @@ fun LmsHeroSummaryCard(
     val totalLms = listLms.size
     val totalMateri = listLms.count { it.jenis.equals("materi", ignoreCase = true) }
     val totalPenugasan = totalLms - totalMateri
+    val scheme = MaterialTheme.colorScheme
 
-    Surface(
+    ElevatedCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.40f),
-        border = CardDefaults.outlinedCardBorder()
+        shape = RoundedCornerShape(32.dp),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = scheme.primaryContainer
+        ),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp)
     ) {
         Column(
             modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -392,33 +417,34 @@ fun LmsHeroSummaryCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(42.dp)
+                        color = scheme.primary,
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Rounded.School,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(22.dp)
+                                tint = scheme.onPrimary,
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                     }
                     Column {
                         Text(
                             text = "LMS Dashboard",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = scheme.onPrimaryContainer
                         )
                         Text(
                             text = namaGuru.ifBlank { "Pengajar SMAN 1 Sukorejo" },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = scheme.onPrimaryContainer.copy(alpha = 0.8f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -426,57 +452,57 @@ fun LmsHeroSummaryCard(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f)
+                    shape = RoundedCornerShape(16.dp),
+                    color = scheme.surface.copy(alpha = 0.9f)
                 ) {
                     Text(
                         text = "$totalLms Total",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        color = scheme.primary,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     )
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.4f))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Surface(
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface
+                    shape = RoundedCornerShape(20.dp),
+                    color = scheme.surface
                 ) {
                     Row(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, tint = scheme.secondary, modifier = Modifier.size(20.dp))
                         Column {
-                            Text("Materi", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("$totalMateri Materi", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                            Text("Materi", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                            Text("$totalMateri Sesi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = scheme.onSurface)
                         }
                     }
                 }
 
                 Surface(
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
+                    shape = RoundedCornerShape(20.dp),
+                    color = scheme.surface
                 ) {
                     Row(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.Assignment, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Rounded.Assignment, contentDescription = null, tint = scheme.error, modifier = Modifier.size(20.dp))
                         Column {
-                            Text("Penugasan", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onErrorContainer)
-                            Text("$totalPenugasan Tugas", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer)
+                            Text("Penugasan", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                            Text("$totalPenugasan Tugas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = scheme.onSurface)
                         }
                     }
                 }
@@ -485,6 +511,7 @@ fun LmsHeroSummaryCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LmsCardItem(
     item: LmsModel,
@@ -492,97 +519,130 @@ fun LmsCardItem(
     modifier: Modifier = Modifier
 ) {
     val isMateri = item.jenis.equals("materi", ignoreCase = true)
+    val scheme = MaterialTheme.colorScheme
 
-    OutlinedCard(
+    // Memecah teks daftar kelas menjadi List jika dipisahkan oleh koma
+    val listKelas = item.daftarKelas.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+
+    ElevatedCard(
         modifier = modifier
             .fillMaxWidth()
             .clickable { onClick() },
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.outlinedCardColors(
-            containerColor = if (isMateri) {
-                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.2f)
-            } else {
-                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.15f)
-            }
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = scheme.surfaceContainerLowest
         ),
-        border = CardDefaults.outlinedCardBorder()
+        elevation = CardDefaults.elevatedCardElevation(0.dp)
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Surface(
+                color = if (isMateri) scheme.secondaryContainer.copy(alpha = 0.4f) else scheme.errorContainer.copy(alpha = 0.4f),
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (isMateri) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        Icon(
+                            imageVector = if (isMateri) Icons.AutoMirrored.Rounded.MenuBook else Icons.AutoMirrored.Rounded.Assignment,
+                            contentDescription = null,
+                            tint = if (isMateri) scheme.secondary else scheme.error,
+                            modifier = Modifier.size(18.dp)
+                        )
                         Text(
                             text = if (isMateri) "MATERI" else "PENUGASAN",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.ExtraBold,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            color = if (isMateri) scheme.secondary else scheme.error
                         )
                     }
 
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer
-                    ) {
-                        Text(
-                            text = item.daftarKelas,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
+                    Text(
+                        text = item.mapel,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.onSurface
+                    )
                 }
-
-                Text(
-                    text = item.mapel,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            Column(
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(
+                    text = item.judul,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = scheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
 
-            Text(
-                text = item.judul,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            if (item.deadline.isNotBlank() && item.deadline != "null") {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Schedule,
-                        contentDescription = null,
-                        tint = if (isMateri) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(16.dp)
-                    )
+                // Render kelas dengan FlowRow agar responsif ke baris baru jika lebih dari 3-4 kelas
+                if (listKelas.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        listKelas.forEach { kelas ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = scheme.surfaceContainerHigh
+                            ) {
+                                Text(
+                                    text = kelas,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = scheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                } else {
                     Text(
-                        text = if (isMateri) "Dibuat: ${item.deadline}" else "Tenggat: ${item.deadline}",
+                        text = "Belum ditugaskan ke kelas",
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (isMateri) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.Medium
+                        color = scheme.outline
                     )
+                }
+
+                if (item.deadline.isNotBlank() && item.deadline != "null") {
+                    HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.4f))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = if (isMateri) scheme.surfaceVariant else scheme.errorContainer,
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Schedule,
+                                    contentDescription = null,
+                                    tint = if (isMateri) scheme.onSurfaceVariant else scheme.error,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = if (isMateri) "Dibuat: ${item.deadline}" else "Tenggat: ${item.deadline}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (isMateri) scheme.onSurfaceVariant else scheme.error,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
             }
         }
@@ -615,10 +675,10 @@ fun ExpressiveLoadingView(
             modifier = Modifier.padding(24.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(28.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 tonalElevation = 4.dp,
-                modifier = Modifier.size(80.dp)
+                modifier = Modifier.size(88.dp)
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
@@ -628,11 +688,11 @@ fun ExpressiveLoadingView(
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(24.dp))
 
             Text(
                 text = message,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -650,40 +710,40 @@ fun EmptyLmsView(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 24.dp),
-        shape = RoundedCornerShape(24.dp),
+            .padding(vertical = 32.dp),
+        shape = RoundedCornerShape(32.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
-            modifier = Modifier.padding(24.dp),
+            modifier = Modifier.padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                modifier = Modifier.size(64.dp)
+                modifier = Modifier.size(72.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Rounded.School,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(36.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             Text(
                 text = description,
@@ -700,11 +760,11 @@ fun EmptyLmsView(
 fun LMSScreenPreview() {
     AppTheme {
         val mockList = listOf(
-            LmsModel("1", "penugasan", "Matematika", "Tugas Pecahan Aljabar", "X 1", "2026-06-10"),
-            LmsModel("2", "materi", "Bahasa Indonesia", "Modul Teks Eksposisi", "XI 2", "2026-06-05")
+            LmsModel("1", "penugasan", "Pendidikan Pancasila", "Tugas Demokrasi Berbasis Problem Solving", "XII 1, XII 2, XII 3, XII 4, XII 5", "2026-10-31"),
+            LmsModel("2", "materi", "Geografi", "Modul Persebaran Flora Fauna", "XI 1, XI 2, XI 3", "2026-10-25")
         )
         LMSScreen(
-            namaGuru = "Budi Santoso, S.Pd",
+            namaGuru = "Rudi Setiawan Suwarno Putra, S.Pd",
             listLms = mockList,
             isLoading = false,
             isRefreshing = false,

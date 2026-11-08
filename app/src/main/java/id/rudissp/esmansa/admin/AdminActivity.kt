@@ -2,7 +2,6 @@ package id.rudissp.esmansa.admin
 
 import android.content.Intent
 import android.content.SharedPreferences
-import android.content.res.Configuration
 import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
@@ -28,13 +27,12 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
@@ -45,6 +43,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -70,8 +69,8 @@ import com.android.volley.Request
 import com.android.volley.toolbox.StringRequest
 import com.android.volley.toolbox.Volley
 import id.rudissp.esmansa.AppConstants
-import id.rudissp.esmansa.ui.theme.AppTheme
 import id.rudissp.esmansa.loading.LoadingInd
+import id.rudissp.esmansa.ui.theme.AppTheme
 import org.json.JSONArray
 
 data class UserModel(
@@ -168,29 +167,36 @@ fun AdminScreen(
     val scheme = MaterialTheme.colorScheme
 
     val filteredList = remember(searchQuery, users) {
-        if (searchQuery.isBlank()) users
-        else users.filter {
-            it.nama.contains(searchQuery, ignoreCase = true) ||
-                    it.username.contains(searchQuery, ignoreCase = true) ||
-                    it.nip.contains(searchQuery, ignoreCase = true) ||
-                    it.status.contains(searchQuery, ignoreCase = true) ||
-                    it.jenis.contains(searchQuery, ignoreCase = true)
+        if (searchQuery.isBlank()) {
+            users
+        } else {
+            users.filter {
+                it.nama.contains(searchQuery, ignoreCase = true) ||
+                        it.username.contains(searchQuery, ignoreCase = true) ||
+                        it.nip.contains(searchQuery, ignoreCase = true) ||
+                        it.status.contains(searchQuery, ignoreCase = true) ||
+                        it.jenis.contains(searchQuery, ignoreCase = true)
+            }
         }
+    }
+
+    val sortedList = remember(filteredList) {
+        filteredList.sortedBy { it.nama.lowercase() }
     }
 
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
         containerColor = scheme.surface,
         topBar = {
-
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(
                         horizontal = if (isSearchActive) 0.dp else 16.dp,
-                        vertical = if (isSearchActive) 0.dp else 8.dp
+                        vertical = 8.dp
                     )
             ) {
+                // Menggunakan SearchBar API terbaru
                 SearchBar(
                     inputField = {
                         SearchBarDefaults.InputField(
@@ -248,7 +254,7 @@ fun AdminScreen(
                         containerColor = scheme.surfaceContainerHigh
                     )
                 ) {
-                    // Konten saat SearchBar Expanded (mode pencarian aktif)
+                    // Konten yang muncul HANYA saat SearchBar expanded
                     if (filteredList.isEmpty()) {
                         Box(
                             modifier = Modifier
@@ -268,14 +274,29 @@ fun AdminScreen(
                             contentPadding = PaddingValues(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            items(filteredList) { user ->
-                                UserItemCard(
-                                    user = user,
-                                    onClick = {
-                                        isSearchActive = false
-                                        onUserClick(user)
+                            itemsIndexed(sortedList, key = { _, user -> user.nip.ifBlank { user.username } }) { _, user ->
+                                ElevatedCard(
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = CardDefaults.elevatedCardColors(
+                                        containerColor = scheme.surfaceContainerLowest
+                                    ),
+                                    elevation = CardDefaults.elevatedCardElevation(2.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 8.dp)
+                                    ) {
+                                        UserListRowItem(
+                                            user = user,
+                                            onClick = {
+                                                isSearchActive = false
+                                                onUserClick(user)
+                                            }
+                                        )
                                     }
-                                )
+                                }
                             }
                         }
                     }
@@ -290,9 +311,9 @@ fun AdminScreen(
             ) {
                 ExtendedFloatingActionButton(
                     onClick = onAddUserClick,
-                    containerColor = scheme.primary,
-                    contentColor = scheme.onPrimary,
-                    shape = RoundedCornerShape(20.dp)
+                    containerColor = scheme.primaryContainer,
+                    contentColor = scheme.onPrimaryContainer,
+                    shape = RoundedCornerShape(28.dp)
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
@@ -304,69 +325,72 @@ fun AdminScreen(
             }
         }
     ) { innerPadding ->
-        Column(
+        // Konten utama Scaffold yang muncul saat SearchBar TIDAK expanded
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(bottom = 96.dp)
         ) {
-            // HeroCard Ringkasan Data User & Status ASN/PPPK/Guru
-            UserHeroCard(users = users)
+            item {
+                UserHeroCard(users = users)
+            }
 
-            // Header Daftar User
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Daftar Pegawai (${filteredList.size})",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = scheme.onSurface
-                )
-                if (searchQuery.isNotBlank()) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
-                        text = "Filter: \"$searchQuery\"",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = scheme.primary
+                        text = "Daftar Pegawai (${filteredList.size})",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = scheme.onSurface
                     )
                 }
             }
 
-            // List Content / Empty / Loading State
             if (isLoading && users.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    LoadingInd()
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        LoadingInd()
+                    }
                 }
             } else if (filteredList.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (searchQuery.isBlank()) "Belum ada data user" else "User tidak ditemukan",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = scheme.onSurfaceVariant
-                    )
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Belum ada data user",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(bottom = 96.dp)
-                ) {
-                    items(filteredList) { user ->
-                        UserItemCard(
+                itemsIndexed(sortedList, key = { _, user -> user.nip.ifBlank { user.username } }) { _, user ->
+                    ElevatedCard(
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.elevatedCardColors(
+                            containerColor = scheme.surfaceContainerLowest
+                        ),
+                        elevation = CardDefaults.elevatedCardElevation(1.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        UserListRowItem(
                             user = user,
                             onClick = { onUserClick(user) }
                         )
@@ -383,30 +407,38 @@ fun UserHeroCard(
     modifier: Modifier = Modifier
 ) {
     val totalUser = users.size
-    val totalAsn = users.count { it.status.equals("ASN", ignoreCase = true) }
-    val totalPppk = users.count { it.status.contains("PPPK", ignoreCase = true) }
-    val totalGttPtt = users.count {
-        it.status.contains("GTT", ignoreCase = true) ||
-                it.status.contains("PTT", ignoreCase = true) ||
-                it.status.equals("Honorer", ignoreCase = true)
+    val totalPNS = remember(users) { users.count { it.status.equals("PNS", ignoreCase = true) } }
+    val totalPppk = remember(users) { users.count { it.status.contains("PPPK", ignoreCase = true) } }
+    val totalPppkpW = remember(users) { users.count { it.status.contains("PPPK Paruh Waktu", ignoreCase = true) } }
+    val totalGttPtt = remember(users) {
+        users.count {
+            it.status.contains("GTT", ignoreCase = true) ||
+                    it.status.contains("PTT", ignoreCase = true) ||
+                    it.status.equals("Honorer", ignoreCase = true)
+        }
     }
-    val totalGuru = users.count { it.jenis.contains("Guru", ignoreCase = true) }
-    val totalTendik = users.count {
-        !it.jenis.contains("Guru", ignoreCase = true) && it.jenis.isNotBlank()
+    val totalGuru = remember(users) { users.count { it.jenis.contains("Guru", ignoreCase = true) } }
+    val totalTendik = remember(users) {
+        users.count {
+            !it.jenis.contains("Guru", ignoreCase = true) && it.jenis.isNotBlank()
+        }
     }
 
+    val scheme = MaterialTheme.colorScheme
+
     ElevatedCard(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(32.dp),
         colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer
+            containerColor = scheme.primaryContainer
         ),
-        elevation = CardDefaults.elevatedCardElevation(3.dp),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp)
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -416,109 +448,102 @@ fun UserHeroCard(
                 Column {
                     Text(
                         text = "Ringkasan Data Pegawai",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = scheme.onPrimaryContainer
                     )
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Sistem Manajemen E-Smansa",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                        text = "Statistik kepegawaian aktif SMAN 1",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onPrimaryContainer.copy(alpha = 0.8f)
                     )
                 }
 
+                // Menampilkan total akun menggantikan Icon(Icons.Rounded.School)
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                    modifier = Modifier.size(44.dp)
+                    color = scheme.primary,
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.AdminPanelSettings,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(26.dp)
+                        Text(
+                            text = totalUser.toString(),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = scheme.onPrimary
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Stat Total Pengguna
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            // Stat Chips Grid
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = totalUser.toString(),
-                    style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-                Text(
-                    text = "Total Pegawai",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-                    modifier = Modifier.padding(bottom = 6.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Sub-grid Status Kepegawaian (ASN, PPPK, GTT/PTT)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                StatChipItem(
-                    label = "ASN",
-                    count = totalAsn,
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
-                StatChipItem(
-                    label = "PPPK",
-                    count = totalPppk,
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
-                StatChipItem(
-                    label = "GTT / PTT",
-                    count = totalGttPtt,
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Sub-grid Jenis Pegawai (Guru & Tendik/Staf)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                StatChipItem(
-                    label = "Guru",
-                    count = totalGuru,
-                    icon = Icons.Rounded.School,
-                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
-                StatChipItem(
-                    label = "Staf / Tendik",
-                    count = totalTendik,
-                    icon = Icons.Rounded.Badge,
-                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    StatChipItem(
+                        label = "PNS",
+                        count = totalPNS,
+                        icon = Icons.Rounded.Badge,
+                        containerColor = scheme.surface,
+                        contentColor = scheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    StatChipItem(
+                        label = "PPPK",
+                        count = totalPppk,
+                        icon = Icons.Rounded.Person,
+                        containerColor = scheme.surface,
+                        contentColor = scheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    StatChipItem(
+                        label = "PPPK PW",
+                        count = totalPppkpW,
+                        containerColor = scheme.surface,
+                        contentColor = scheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    StatChipItem(
+                        label = "GTT / PTT",
+                        count = totalGttPtt,
+                        containerColor = scheme.surface,
+                        contentColor = scheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    StatChipItem(
+                        label = "Guru",
+                        count = totalGuru,
+                        icon = Icons.Rounded.School,
+                        containerColor = scheme.surface,
+                        contentColor = scheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    StatChipItem(
+                        label = "Tendik",
+                        count = totalTendik,
+                        containerColor = scheme.surface,
+                        contentColor = scheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
 }
+
 
 @Composable
 private fun StatChipItem(
@@ -530,7 +555,7 @@ private fun StatChipItem(
     contentColor: Color = MaterialTheme.colorScheme.onSurface
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(24.dp),
         color = containerColor,
         modifier = modifier
     ) {
@@ -565,132 +590,127 @@ private fun StatChipItem(
 }
 
 @Composable
-fun UserItemCard(
+fun UserListRowItem(
     user: UserModel,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
 
-    ElevatedCard(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = scheme.surfaceContainerLowest
-        ),
-        elevation = CardDefaults.elevatedCardElevation(2.dp),
+    Row(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Surface(
+            shape = CircleShape,
+            color = scheme.secondaryContainer,
+            modifier = Modifier.size(40.dp)
         ) {
-            Surface(
-                shape = CircleShape,
-                color = scheme.secondaryContainer,
-                modifier = Modifier.size(48.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    if (user.nama.isNotBlank()) {
-                        Text(
-                            text = user.nama.trim().take(1).uppercase(),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = scheme.onSecondaryContainer
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.Person,
-                            contentDescription = null,
-                            tint = scheme.onSecondaryContainer
-                        )
-                    }
+            Box(contentAlignment = Alignment.Center) {
+                if (user.nama.isNotBlank()) {
+                    Text(
+                        text = user.nama.trim().take(1).uppercase(),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = scheme.onSecondaryContainer
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.Person,
+                        contentDescription = null,
+                        tint = scheme.onSecondaryContainer,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
+        }
 
-            Spacer(modifier = Modifier.width(14.dp))
+        Spacer(modifier = Modifier.width(12.dp))
 
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
                     text = user.nama.ifBlank { "Tanpa Nama" },
                     fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.bodyLarge,
                     color = scheme.onSurface
                 )
-                Spacer(modifier = Modifier.height(2.dp))
+
+            Spacer(modifier = Modifier.height(2.dp))
+
+            Text(
+                text = user.username,
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(2.dp))
+
+            if (user.nip.isNotBlank()) {
                 Text(
-                    text = "@${user.username}",
+                    text = "NIP: ${user.nip}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = scheme.onSurfaceVariant
                 )
+            }
 
-                if (user.nip.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "NIP: ${user.nip}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = scheme.onSurfaceVariant
-                    )
-                }
 
-                // Chips untuk status kepegawaian & jenis pegawai
-                if (user.status.isNotBlank() || user.jenis.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (user.status.isNotBlank()) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
+            if (user.status.isNotBlank() || user.jenis.isNotBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (user.status.isNotBlank()) {
+                        Surface(
+                            shape = CircleShape,
+                            color = if (user.status.equals("ASN", ignoreCase = true)) {
+                                scheme.primaryContainer
+                            } else {
+                                scheme.tertiaryContainer
+                            }
+                        ) {
+                            Text(
+                                text = user.status,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = if (user.status.equals("ASN", ignoreCase = true)) {
-                                    scheme.primaryContainer
+                                    scheme.onPrimaryContainer
                                 } else {
-                                    scheme.tertiaryContainer
-                                }
-                            ) {
-                                Text(
-                                    text = user.status,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = if (user.status.equals("ASN", ignoreCase = true)) {
-                                        scheme.onPrimaryContainer
-                                    } else {
-                                        scheme.onTertiaryContainer
-                                    },
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                )
-                            }
+                                    scheme.onTertiaryContainer
+                                },
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
                         }
+                    }
 
-                        if (user.jenis.isNotBlank()) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = scheme.surfaceContainerHigh
-                            ) {
-                                Text(
-                                    text = user.jenis,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                                    color = scheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                )
-                            }
+                    if (user.jenis.isNotBlank()) {
+                        Surface(
+                            shape = CircleShape,
+                            color = scheme.surfaceContainerHigh
+                        ) {
+                            Text(
+                                text = user.jenis,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                color = scheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
                         }
                     }
                 }
             }
-
-            Icon(
-                imageVector = Icons.Rounded.ChevronRight,
-                contentDescription = "Detail",
-                tint = scheme.onSurfaceVariant.copy(alpha = 0.6f)
-            )
         }
+
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = "Detail",
+            tint = scheme.onSurfaceVariant.copy(alpha = 0.6f),
+            modifier = Modifier.size(20.dp)
+        )
     }
 }
 
-@Preview(name = "Admin Screen - Light", showBackground = true, showSystemUi = true)
+@Preview(showBackground = true, showSystemUi = true)
 @Composable
 fun AdminScreenPreviewLight() {
     AppTheme {
@@ -716,40 +736,6 @@ fun AdminScreenPreviewLight() {
                     status = "GTT/PTT",
                     jenis = "Satpam",
                     nip = ""
-                )
-            ),
-            isLoading = false,
-            onBackClick = {},
-            onAddUserClick = {},
-            onUserClick = {}
-        )
-    }
-}
-
-@Preview(
-    name = "Admin Screen - Dark",
-    showBackground = true,
-    showSystemUi = true,
-    uiMode = Configuration.UI_MODE_NIGHT_YES
-)
-@Composable
-fun AdminScreenPreviewDark() {
-    AppTheme(darkTheme = true) {
-        AdminScreen(
-            users = listOf(
-                UserModel(
-                    nama = "Ahmad Fauzi, S.Pd.",
-                    username = "ahmad.fauzi",
-                    status = "ASN",
-                    jenis = "Guru",
-                    nip = "198001012005011001"
-                ),
-                UserModel(
-                    nama = "Siti Aminah, S.Kom.",
-                    username = "siti.aminah",
-                    status = "PPPK Paruh Waktu",
-                    jenis = "Operator Layanan Operasional",
-                    nip = "199002022023022002"
                 )
             ),
             isLoading = false,

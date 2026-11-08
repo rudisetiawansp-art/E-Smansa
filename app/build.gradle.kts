@@ -67,7 +67,6 @@ dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.benchmark.traceprocessor)
     implementation(libs.androidx.compose.foundation.layout)
-    implementation(libs.androidx.compose.material)
     implementation(libs.androidx.constraintlayout)
 
     // Core
@@ -122,7 +121,7 @@ dependencies {
 
     implementation("io.coil-kt.coil3:coil-compose:3.6.3")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.6.3")
-    
+
 }
 android {
     compileOptions {
@@ -133,3 +132,4 @@ android {
         compose = true
     }
 }
+

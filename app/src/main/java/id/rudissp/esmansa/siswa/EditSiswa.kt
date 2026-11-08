@@ -6,12 +6,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -20,21 +15,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
 import com.android.volley.AuthFailureError
 import com.android.volley.Request
 import com.android.volley.toolbox.JsonArrayRequest
@@ -44,11 +38,14 @@ import com.android.volley.toolbox.Volley
 import id.rudissp.esmansa.AppConstants
 import id.rudissp.esmansa.ui.theme.AppTheme
 import id.rudissp.esmansa.loading.LoadingInd
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.net.URLEncoder
 
 class EditSiswa : ComponentActivity() {
     private lateinit var prefs: SharedPreferences
+    private val requestQueue by lazy { Volley.newRequestQueue(this) }
 
     private val BASE_URL = AppConstants.BASE_URL
     private val SMANIA_URL = AppConstants.SMANIA_URL
@@ -61,9 +58,10 @@ class EditSiswa : ComponentActivity() {
     private var nisState = mutableStateOf("")
     private var nisnState = mutableStateOf("")
     private var namaState = mutableStateOf("")
-    private var passState = mutableStateOf("")
+    private var passState = mutableStateOf("") // State Password
     private var kelasState = mutableStateOf("")
     private var guruWaliState = mutableStateOf("")
+    // Device ID tetap disimpan di memori untuk keperluan endpoint Reset ID
     private var deviceIdState = mutableStateOf("")
     private var editInfoState = mutableStateOf("")
 
@@ -88,12 +86,15 @@ class EditSiswa : ComponentActivity() {
         enableEdgeToEdge()
         prefs = getSharedPreferences("PREFS", MODE_PRIVATE)
 
-        loadProfile()
-        intent.getStringExtra("nis")?.let { loadSiswaByNis(it) }
+        loadProfileFromIntent()
 
-        ambildatajurusan()
-        ambildatakampus()
         ambilmantab()
+
+        intent.getStringExtra("nis")?.let { nis ->
+            lifecycleScope.launch(Dispatchers.IO) {
+                loadSiswaByNisInBackground(nis)
+            }
+        }
 
         setContent {
             AppTheme {
@@ -105,7 +106,8 @@ class EditSiswa : ComponentActivity() {
                     nisn = nisnState.value,
                     kelas = kelasState.value,
                     guruWali = guruWaliState.value,
-                    deviceId = deviceIdState.value,
+                    pass = passState.value,
+                    onPassChange = { passState.value = it },
                     editInfo = editInfoState.value,
                     rencanaPascaStudi = rencanaPascaStudiState.value,
                     onRencanaChange = { rencanaPascaStudiState.value = it },
@@ -140,32 +142,40 @@ class EditSiswa : ComponentActivity() {
         }
     }
 
-    private fun loadProfile() {
-        val id = intent.getStringExtra("id") ?: ""
-        val nama = intent.getStringExtra("nama") ?: ""
-        val nis = intent.getStringExtra("nis") ?: ""
-        val pass = intent.getStringExtra("pass") ?: ""
-        val kelas = intent.getStringExtra("kelas") ?: ""
-        val guruwali = intent.getStringExtra("guruwali") ?: ""
-        val nisn = intent.getStringExtra("nisn") ?: ""
+    private fun loadProfileFromIntent() {
+        idState.value = intent.getStringExtra("id") ?: ""
+        namaState.value = intent.getStringExtra("nama") ?: ""
+        nisState.value = intent.getStringExtra("nis") ?: ""
+        passState.value = intent.getStringExtra("pass") ?: ""
+        kelasState.value = intent.getStringExtra("kelas") ?: ""
+        guruWaliState.value = intent.getStringExtra("guruwali") ?: ""
+        nisnState.value = intent.getStringExtra("nisn") ?: ""
         val device_id = intent.getStringExtra("device_id") ?: ""
+        deviceIdState.value = if (device_id == "null") "" else device_id
 
-        if (nis.isEmpty()) {
+        if (nisState.value.isEmpty()) {
             Toast.makeText(this, "NIS tidak ditemukan", Toast.LENGTH_SHORT).show()
             finish()
-            return
         }
 
-        idState.value = id
-        namaState.value = nama
-        nisState.value = nis
-        nisnState.value = nisn
-        passState.value = pass
-        kelasState.value = kelas
-        guruWaliState.value = guruwali
-        deviceIdState.value = if (device_id == "null" || device_id.isEmpty()) "" else device_id
+        fetchWalikelas(kelasState.value)
+    }
 
-        fetchWalikelas(kelas)
+    private fun loadSiswaByNisInBackground(nis: String) {
+        val url = SMANIA_URL + "android/api_siswa.php?nis=$nis"
+        val request = JsonObjectRequest(
+            Request.Method.GET, url, null,
+            { response ->
+                if (response.optString("status") == "success") {
+                    response.optJSONObject("data")?.let { dataObj ->
+                        parseSiswaFromJson(dataObj)
+                        isEditModeState.value = true
+                    }
+                }
+            },
+            { _ -> }
+        )
+        requestQueue.add(request)
     }
 
     private fun fetchWalikelas(kelas: String) {
@@ -176,46 +186,17 @@ class EditSiswa : ComponentActivity() {
             Request.Method.GET, url, null,
             { response ->
                 try {
-                    val status = response.getString("status")
-                    if (status == "success") {
+                    if (response.getString("status") == "success") {
                         val data = response.getJSONObject("data")
-                        val walikelas = data.getString("walikelas")
-                        guruWaliState.value = walikelas
+                        guruWaliState.value = data.getString("walikelas")
                     }
                 } catch (e: Exception) {
                     e.printStackTrace()
                 }
             },
-            { error ->
-                error.printStackTrace()
-            }
+            { error -> error.printStackTrace() }
         )
-        Volley.newRequestQueue(this).add(request)
-    }
-
-    private fun loadSiswaByNis(nis: String) {
-        val url = SMANIA_URL + "android/api_siswa.php?nis=$nis"
-        val request = JsonObjectRequest(
-            Request.Method.GET, url, null,
-            { response ->
-                val status = response.optString("status")
-                if (status == "success") {
-                    val dataObj = response.optJSONObject("data")
-                    if (dataObj != null) {
-                        parseSiswaFromJson(dataObj)
-                        isEditModeState.value = true
-                    } else {
-                        isEditModeState.value = false
-                    }
-                } else {
-                    isEditModeState.value = false
-                }
-            },
-            { _ ->
-                isEditModeState.value = false
-            }
-        )
-        Volley.newRequestQueue(this).add(request)
+        requestQueue.add(request)
     }
 
     private fun parseSiswaFromJson(obj: JSONObject) {
@@ -244,6 +225,7 @@ class EditSiswa : ComponentActivity() {
         }
         val siswa = datasiswa(
             nis = nisState.value.trim(),
+            pass = passState.value.trim(), // Memasukkan password ke class data
             rencanaPascaStudi = rencanaPascaStudiState.value.trim(),
             jurusanImpian1 = jurusanImpian1State.value.trim(),
             jurusanImpian2 = jurusanImpian2State.value.trim(),
@@ -267,63 +249,50 @@ class EditSiswa : ComponentActivity() {
 
     private fun insertSiswa(siswa: datasiswa) {
         isLoadingState.value = true
-        val url = "$SMANIA_URL/android/api_siswa.php"
-        val jsonObject = siswaToJson(siswa)
-
         val request = object : JsonObjectRequest(
-            Method.POST, url, jsonObject,
+            Method.POST, "$SMANIA_URL/android/api_siswa.php", siswaToJson(siswa),
             { response ->
                 isLoadingState.value = false
-                val status = response.optString("status")
-                if (status == "success") {
+                if (response.optString("status") == "success") {
                     Toast.makeText(this, "Data berhasil disimpan", Toast.LENGTH_SHORT).show()
                     finish()
                 } else {
-                    val msg = response.optString("message", "Gagal menyimpan")
-                    Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, response.optString("message", "Gagal menyimpan"), Toast.LENGTH_SHORT).show()
                 }
             },
             { error ->
                 isLoadingState.value = false
                 Toast.makeText(this, "Error: ${error.message}", Toast.LENGTH_SHORT).show()
             }
-        ) {
-            override fun getBodyContentType(): String = "application/json; charset=utf-8"
-        }
-        Volley.newRequestQueue(this).add(request)
+        ) { override fun getBodyContentType() = "application/json; charset=utf-8" }
+        requestQueue.add(request)
     }
 
     private fun updateSiswa(siswa: datasiswa) {
         isLoadingState.value = true
-        val url = "$SMANIA_URL/android/api_siswa.php?nis=${siswa.nis}"
-        val jsonObject = siswaToJson(siswa)
-
         val request = object : JsonObjectRequest(
-            Method.PUT, url, jsonObject,
+            Method.PUT, "$SMANIA_URL/android/api_siswa.php?nis=${siswa.nis}", siswaToJson(siswa),
             { response ->
                 isLoadingState.value = false
-                val status = response.optString("status")
-                if (status == "success") {
+                if (response.optString("status") == "success") {
                     Toast.makeText(this, "Data berhasil diperbarui", Toast.LENGTH_SHORT).show()
                     finish()
                 } else {
-                    val msg = response.optString("message", "Gagal update")
-                    Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, response.optString("message", "Gagal update"), Toast.LENGTH_SHORT).show()
                 }
             },
             { error ->
                 isLoadingState.value = false
                 Toast.makeText(this, "Error: ${error.message}", Toast.LENGTH_SHORT).show()
             }
-        ) {
-            override fun getBodyContentType(): String = "application/json; charset=utf-8"
-        }
-        Volley.newRequestQueue(this).add(request)
+        ) { override fun getBodyContentType() = "application/json; charset=utf-8" }
+        requestQueue.add(request)
     }
 
     private fun siswaToJson(siswa: datasiswa): JSONObject {
         return JSONObject().apply {
             put("nis", siswa.nis)
+            siswa.pass?.let { put("pass", it) } // Mengirim Password ke Backend
             siswa.rencanaPascaStudi?.let { put("rencana_pasca_studi", it) }
             siswa.jurusanImpian1?.let { put("jurusan_impian_1", it) }
             siswa.jurusanImpian2?.let { put("jurusan_impian_2", it) }
@@ -351,20 +320,19 @@ class EditSiswa : ComponentActivity() {
             put("device_id", "")
         }
 
-        val url = "$BASE_URL/update_siswa.php"
         val request = object : StringRequest(
-            Method.POST, url,
+            Method.POST, "$BASE_URL/update_siswa.php",
             { response ->
                 isLoadingState.value = false
                 try {
                     val json = JSONObject(response)
                     if (json.getBoolean("success")) {
                         deviceIdState.value = ""
-                        Toast.makeText(this, "Login siswa ${namaState.value} berhasil direset", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, "Device ID siswa ${namaState.value} berhasil direset", Toast.LENGTH_SHORT).show()
                     } else {
                         Toast.makeText(this, json.getString("message"), Toast.LENGTH_SHORT).show()
                     }
-                } catch (e: Exception) {
+                } catch (_: Exception) {
                     Toast.makeText(this, "Error: $response", Toast.LENGTH_SHORT).show()
                 }
             },
@@ -376,60 +344,26 @@ class EditSiswa : ComponentActivity() {
             @Throws(AuthFailureError::class)
             override fun getParams(): Map<String, String> = params
         }
-        Volley.newRequestQueue(this).add(request)
+        requestQueue.add(request)
     }
 
-    private fun ambildatajurusan() {
-        val urlApi = AppConstants.BASE_URL + "api_jurusan.php"
-        val queue = Volley.newRequestQueue(this)
-        val request = JsonArrayRequest(
-            Request.Method.GET, urlApi, null,
-            { response ->
-                jurusanListState.clear()
-                for (i in 0 until response.length()) {
-                    jurusanListState.add(response.getString(i))
-                }
-            },
-            { _ -> }
-        )
-        queue.add(request)
-    }
-
-    private fun ambildatakampus() {
-        val urlApi = AppConstants.BASE_URL + "api_universitas.php"
-        val queue = Volley.newRequestQueue(this)
-        val request = JsonArrayRequest(
-            Request.Method.GET, urlApi, null,
-            { response ->
-                kampusListState.clear()
-                for (i in 0 until response.length()) {
-                    kampusListState.add(response.getString(i))
-                }
-            },
-            { _ -> }
-        )
-        queue.add(request)
-    }
 
     private fun ambilmantab() {
-        val urlApi = AppConstants.BASE_URL + "api_mantab.php"
-        val queue = Volley.newRequestQueue(this)
         val request = JsonArrayRequest(
-            Request.Method.GET, urlApi, null,
+            Request.Method.GET, AppConstants.BASE_URL + "api_mantab.php", null,
             { response ->
                 programListState.clear()
-                for (i in 0 until response.length()) {
-                    programListState.add(response.getString(i))
-                }
-            },
-            { _ -> }
+                for (i in 0 until response.length()) { programListState.add(response.getString(i)) }
+            }, { }
         )
-        queue.add(request)
+        requestQueue.add(request)
     }
 }
 
+// Data Class diperbarui dengan Password
 data class datasiswa(
     var nis: String,
+    var pass: String? = null,
     var rencanaPascaStudi: String? = null,
     var jurusanImpian1: String? = null,
     var jurusanImpian2: String? = null,
@@ -445,7 +379,6 @@ data class datasiswa(
     var editTime: String? = null
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditSiswaScreen(
     isLoading: Boolean,
@@ -455,7 +388,8 @@ fun EditSiswaScreen(
     nisn: String,
     kelas: String,
     guruWali: String,
-    deviceId: String,
+    pass: String,
+    onPassChange: (String) -> Unit,
     editInfo: String,
     rencanaPascaStudi: String,
     onRencanaChange: (String) -> Unit,
@@ -486,8 +420,9 @@ fun EditSiswaScreen(
     onSaveClick: () -> Unit,
     onResetDeviceId: () -> Unit
 ) {
-    val fieldShape = RoundedCornerShape(24.dp)
-    val cardShape = RoundedCornerShape(32.dp)
+    val scrollState = rememberScrollState()
+    val expressiveFieldShape = RoundedCornerShape(20.dp)
+    val expressiveCardShape = RoundedCornerShape(32.dp)
 
     Scaffold(
         topBar = {
@@ -497,52 +432,31 @@ fun EditSiswaScreen(
                         Text(
                             text = if (nama.isNotBlank()) nama else "Profil Siswa",
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Black,
-                            maxLines = 1,
-                            color = MaterialTheme.colorScheme.onSurface
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
                         )
-                        if (isEditMode) {
-                            Text(
-                                text = "Mode Edit (Data Tersedia)",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
                     }
                 },
                 navigationIcon = {
-                    IconButton(
-                        onClick = onBackClick,
-                        modifier = Modifier
-                            .padding(start = 8.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Kembali",
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
+                    IconButton(onClick = onBackClick, modifier = Modifier.padding(start = 8.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Kembali", tint = MaterialTheme.colorScheme.onSurface)
                     }
                 },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                 )
             )
         },
         bottomBar = {
             Surface(
-                shadowElevation = 16.dp,
-                color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                tonalElevation = 8.dp,
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 20.dp)
-                        .navigationBarsPadding(),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -552,22 +466,26 @@ fun EditSiswaScreen(
                             containerColor = MaterialTheme.colorScheme.errorContainer,
                             contentColor = MaterialTheme.colorScheme.onErrorContainer
                         ),
-                        shape = RoundedCornerShape(24.dp),
-                        contentPadding = PaddingValues(vertical = 16.dp),
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(vertical = 18.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(22.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Reset ID", fontWeight = FontWeight.Bold)
                     }
 
                     Button(
                         onClick = onSaveClick,
-                        shape = RoundedCornerShape(24.dp),
-                        contentPadding = PaddingValues(vertical = 16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(vertical = 18.dp),
                         modifier = Modifier.weight(1.5f)
                     ) {
-                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(22.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Simpan Data", fontWeight = FontWeight.ExtraBold)
                     }
@@ -575,352 +493,85 @@ fun EditSiswaScreen(
             }
         }
     ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .background(MaterialTheme.colorScheme.surface)
-        ) {
+        Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp)
+                    .padding(innerPadding)
+                    .verticalScroll(scrollState)
+                    .padding(horizontal = 24.dp, vertical = 16.dp)
+                    .animateContentSize(),
+                verticalArrangement = Arrangement.spacedBy(28.dp)
             ) {
+                // Section 1: Akademik & Sistem
+                SectionHeader(
+                    icon = Icons.Rounded.AccountCircle,
+                    title = "Data Akademik & Sistem",
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                )
 
-                // Section 1: Informasi Umum Banner
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.padding(top = 8.dp)
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.AccountCircle, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                        }
-                    }
-                    Text(
-                        text = "Data Akademik & Sistem",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
+                Surface(shape = expressiveCardShape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                        ExpressiveReadOnlyField(value = nis, label = "NIS", shape = expressiveFieldShape)
+                        ExpressiveReadOnlyField(value = nisn, label = "NISN", shape = expressiveFieldShape)
 
-                ElevatedCard(
-                    shape = cardShape,
-                    colors = CardDefaults.elevatedCardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                    ),
-                    elevation = CardDefaults.elevatedCardElevation(2.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = nis,
-                            onValueChange = {},
-                            label = { Text("NIS") },
-                            readOnly = true,
-                            shape = fieldShape,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                disabledBorderColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                disabledTextColor = MaterialTheme.colorScheme.onSurface,
-                                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                            )
-                        )
-
-                        OutlinedTextField(
-                            value = nisn,
-                            onValueChange = {},
-                            label = { Text("NISN") },
-                            readOnly = true,
-                            shape = fieldShape,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                disabledBorderColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                disabledTextColor = MaterialTheme.colorScheme.onSurface,
-                                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                            )
-                        )
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            OutlinedTextField(
-                                value = kelas,
-                                onValueChange = {},
-                                label = { Text("Kelas") },
-                                readOnly = true,
-                                shape = fieldShape,
-                                modifier = Modifier.weight(1f),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    disabledBorderColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    disabledTextColor = MaterialTheme.colorScheme.onSurface,
-                                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                                )
-                            )
-
-                            OutlinedTextField(
-                                value = guruWali,
-                                onValueChange = {},
-                                label = { Text("Wali Kelas") },
-                                readOnly = true,
-                                shape = fieldShape,
-                                modifier = Modifier.weight(1.5f),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    disabledBorderColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    disabledTextColor = MaterialTheme.colorScheme.onSurface,
-                                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                                )
-                            )
+                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            ExpressiveReadOnlyField(value = kelas, label = "Kelas", shape = expressiveFieldShape, modifier = Modifier.weight(1f))
+                            ExpressiveReadOnlyField(value = guruWali, label = "Wali Kelas", shape = expressiveFieldShape, modifier = Modifier.weight(1.5f))
                         }
 
-                        OutlinedTextField(
-                            value = deviceId.ifEmpty { "Belum terikat perangkat" },
-                            onValueChange = {},
-                            label = { Text("Device ID Terdaftar") },
-                            readOnly = true,
-                            shape = fieldShape,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                disabledBorderColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                disabledTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                            )
+                        // Password kini bisa diedit (Device ID dihapus dari list ini)
+                        ExpressiveTextField(
+                            value = pass,
+                            onValueChange = onPassChange,
+                            label = "Password Login Siswa",
+                            shape = expressiveFieldShape
                         )
                     }
                 }
 
-                // Section 2: Rencana Studi & Karir Banner
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.padding(top = 16.dp)
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.School, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                        }
-                    }
-                    Text(
-                        text = "Rencana Studi & Karier",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
+                // Section 2: Studi & Karir
+                SectionHeader(
+                    icon = Icons.Rounded.School,
+                    title = "Rencana Studi & Karier",
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                )
 
-                ElevatedCard(
-                    shape = cardShape,
-                    colors = CardDefaults.elevatedCardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                    ),
-                    elevation = CardDefaults.elevatedCardElevation(2.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = rencanaPascaStudi,
-                            onValueChange = onRencanaChange,
-                            label = { Text("Rencana Pasca Studi") },
-                            shape = fieldShape,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                            )
-                        )
-
-                        AutocompleteTextField(
-                            value = jurusanImpian1,
-                            onValueChange = onJurusan1Change,
-                            label = "Jurusan Impian 1",
-                            suggestions = jurusanList,
-                            shape = fieldShape
-                        )
-
-                        AutocompleteTextField(
-                            value = jurusanImpian2,
-                            onValueChange = onJurusan2Change,
-                            label = "Jurusan Impian 2",
-                            suggestions = jurusanList,
-                            shape = fieldShape
-                        )
-
-                        AutocompleteTextField(
-                            value = kampusImpian1,
-                            onValueChange = onKampus1Change,
-                            label = "Kampus Impian 1",
-                            suggestions = kampusList,
-                            shape = fieldShape
-                        )
-
-                        AutocompleteTextField(
-                            value = kampusImpian2,
-                            onValueChange = onKampus2Change,
-                            label = "Kampus Impian 2",
-                            suggestions = kampusList,
-                            shape = fieldShape
-                        )
-
-                        OutlinedTextField(
-                            value = bidangKarier,
-                            onValueChange = onBidangKarierChange,
-                            label = { Text("Bidang Karier") },
-                            shape = fieldShape,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                            )
-                        )
-
-                        OutlinedTextField(
-                            value = mapelFavorit,
-                            onValueChange = onMapelFavoritChange,
-                            label = { Text("Mapel Favorit") },
-                            shape = fieldShape,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                            )
-                        )
-
-                        OutlinedTextField(
-                            value = skillDimiliki,
-                            onValueChange = onSkillDimilikiChange,
-                            label = { Text("Skill yang Dimiliki") },
-                            shape = fieldShape,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                            )
-                        )
-
-                        OutlinedTextField(
-                            value = skillDipelajari,
-                            onValueChange = onSkillDipelajariChange,
-                            label = { Text("Skill yang Ingin Dipelajari") },
-                            shape = fieldShape,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                            )
-                        )
-
-                        OutlinedTextField(
-                            value = pengalaman,
-                            onValueChange = onPengalamanChange,
-                            label = { Text("Pengalaman Organisasi / Prestasi") },
-                            shape = fieldShape,
-                            modifier = Modifier.fillMaxWidth(),
-                            minLines = 3,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                            )
-                        )
-
-                        AutocompleteTextField(
-                            value = programSekolah,
-                            onValueChange = onProgramSekolahChange,
-                            label = "Program Sekolah / Mantab",
-                            suggestions = programList,
-                            shape = fieldShape
-                        )
+                Surface(shape = expressiveCardShape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                        ExpressiveTextField(value = rencanaPascaStudi, onValueChange = onRencanaChange, label = "Rencana Pasca Studi", shape = expressiveFieldShape)
+                        ExpressiveTextField(value = jurusanImpian1, onValueChange = onJurusan1Change, label = "Jurusan Impian 1", shape = expressiveFieldShape)
+                        ExpressiveTextField(value = jurusanImpian2, onValueChange = onJurusan2Change, label = "Jurusan Impian 2", shape = expressiveFieldShape)
+                        ExpressiveTextField(value = kampusImpian1, onValueChange = onKampus1Change, label = "Kampus Impian 1", shape = expressiveFieldShape)
+                        ExpressiveTextField(value = kampusImpian2, onValueChange = onKampus2Change, label = "Kampus Impian 2", shape = expressiveFieldShape)
+                        ExpressiveTextField(value = bidangKarier, onValueChange = onBidangKarierChange, label = "Bidang Karier", shape = expressiveFieldShape)
+                        ExpressiveTextField(value = mapelFavorit, onValueChange = onMapelFavoritChange, label = "Mapel Favorit", shape = expressiveFieldShape)
+                        ExpressiveTextField(value = skillDimiliki, onValueChange = onSkillDimilikiChange, label = "Skill yang Dimiliki", shape = expressiveFieldShape)
+                        ExpressiveTextField(value = skillDipelajari, onValueChange = onSkillDipelajariChange, label = "Skill yang Ingin Dipelajari", shape = expressiveFieldShape)
+                        ExpressiveTextField(value = pengalaman, onValueChange = onPengalamanChange, label = "Pengalaman Organisasi / Prestasi", shape = expressiveFieldShape, minLines = 3)
+                        AutocompleteTextField(value = programSekolah, onValueChange = onProgramSekolahChange, label = "Program Sekolah / Mantab", suggestions = programList, shape = expressiveFieldShape)
                     }
                 }
 
                 if (editInfo.isNotBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = editInfo,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(16.dp),
-                            textAlign = TextAlign.Center
-                        )
+                    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.fillMaxWidth()) {
+                        Text(text = editInfo, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium, modifier = Modifier.padding(16.dp), textAlign = TextAlign.Center)
                     }
                 }
-
-                Spacer(modifier = Modifier.height(80.dp)) // Extra padding for bottom bar
+                Spacer(modifier = Modifier.height(100.dp))
             }
 
-            // Expressive Loading Overlay
             if (isLoading) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.3f)
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(24.dp)
-                        ) {
-                            val infiniteTransition = rememberInfiniteTransition(label = "saving infinite transition")
-                            val animatedProgress = infiniteTransition.animateFloat(
-                                initialValue = 0f,
-                                targetValue = 1f,
-                                animationSpec = infiniteRepeatable(
-                                    animation = tween(400, easing = FastOutSlowInEasing),
-                                    repeatMode = RepeatMode.Reverse
-                                ),
-                                label = "saving progress"
-                            )
-
-                            Surface(
-                                shape = RoundedCornerShape(32.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                shadowElevation = 12.dp,
-                                modifier = Modifier.size(96.dp)
-                            ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier.fillMaxSize()
-                                ) {
-                                    LoadingInd()
-                                }
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f)) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                            Surface(shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest, shadowElevation = 12.dp, modifier = Modifier.size(96.dp)) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) { LoadingInd() }
                             }
-
                             Spacer(modifier = Modifier.height(24.dp))
-
-                            Text(
-                                text = "Menyimpan data...",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                textAlign = TextAlign.Center
-                            )
+                            Text("Menyimpan data...", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.surfaceContainerHighest)
                         }
                     }
                 }
@@ -929,26 +580,67 @@ fun EditSiswaScreen(
     }
 }
 
+// -------------------------------------------------------------
+// Komponen UI Pendukung (Bagian ini tidak ada perubahan logika)
+// -------------------------------------------------------------
+
+@Composable
+fun SectionHeader(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, containerColor: Color, contentColor: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(start = 4.dp)) {
+        Surface(shape = RoundedCornerShape(16.dp), color = containerColor, modifier = Modifier.size(48.dp)) {
+            Box(contentAlignment = Alignment.Center) { Icon(imageVector = icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(24.dp)) }
+        }
+        Text(text = title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+@Composable
+fun ExpressiveReadOnlyField(value: String, label: String, shape: androidx.compose.ui.graphics.Shape, modifier: Modifier = Modifier) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = {},
+        label = { Text(label, fontWeight = FontWeight.Medium) },
+        readOnly = true,
+        shape = shape,
+        modifier = modifier.fillMaxWidth(),
+        colors = OutlinedTextFieldDefaults.colors(
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
+            disabledBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
+            disabledTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            unfocusedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    )
+}
+
+@Composable
+fun ExpressiveTextField(value: String, onValueChange: (String) -> Unit, label: String, shape: androidx.compose.ui.graphics.Shape, modifier: Modifier = Modifier, minLines: Int = 1) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        shape = shape,
+        modifier = modifier.fillMaxWidth(),
+        minLines = minLines,
+        colors = OutlinedTextFieldDefaults.colors(
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            unfocusedBorderColor = Color.Transparent,
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            focusedLabelColor = MaterialTheme.colorScheme.primary
+        )
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AutocompleteTextField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    label: String,
-    suggestions: List<String>,
-    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(16.dp)
-) {
+fun AutocompleteTextField(value: String, onValueChange: (String) -> Unit, label: String, suggestions: List<String>, shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(20.dp)) {
     var expanded by remember { mutableStateOf(false) }
     val filteredSuggestions = remember(value, suggestions) {
-        if (value.isBlank()) suggestions
-        else suggestions.filter { it.contains(value, ignoreCase = true) }
+        if (value.isBlank()) suggestions else suggestions.filter { it.contains(value, ignoreCase = true) }
     }
 
-    ExposedDropdownMenuBox(
-        expanded = expanded && filteredSuggestions.isNotEmpty(),
-        onExpandedChange = { expanded = it },
-        modifier = Modifier.fillMaxWidth()
-    ) {
+    ExposedDropdownMenuBox(expanded = expanded && filteredSuggestions.isNotEmpty(), onExpandedChange = { expanded = it }, modifier = Modifier.fillMaxWidth()) {
         OutlinedTextField(
             value = value,
             onValueChange = {
@@ -958,74 +650,19 @@ fun AutocompleteTextField(
             label = { Text(label) },
             shape = shape,
             colors = OutlinedTextFieldDefaults.colors(
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                unfocusedBorderColor = Color.Transparent,
+                focusedBorderColor = MaterialTheme.colorScheme.primary
             ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = true)
+            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = true)
         )
         if (filteredSuggestions.isNotEmpty()) {
-            ExposedDropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false }
-            ) {
+            ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
                 filteredSuggestions.forEach { suggestion ->
-                    DropdownMenuItem(
-                        text = { Text(suggestion) },
-                        onClick = {
-                            onValueChange(suggestion)
-                            expanded = false
-                        }
-                    )
+                    DropdownMenuItem(text = { Text(suggestion, color = MaterialTheme.colorScheme.onSurface) }, onClick = { onValueChange(suggestion); expanded = false })
                 }
             }
         }
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-fun EditSiswaScreenPreview() {
-    AppTheme {
-        EditSiswaScreen(
-            isLoading = false,
-            isEditMode = true,
-            nama = "Ahmad Fajar",
-            nis = "12345",
-            nisn = "0081234567",
-            kelas = "XII IPA 1",
-            guruWali = "Dra. Siti Aminah",
-            deviceId = "device-xyz-123",
-            editInfo = "Diperbarui oleh: Admin pada 2025-02-20 10:00:00",
-            rencanaPascaStudi = "Kuliah di Universitas Indonesia",
-            onRencanaChange = {},
-            jurusanImpian1 = "Teknik Informatika",
-            onJurusan1Change = {},
-            jurusanImpian2 = "Sistem Informasi",
-            onJurusan2Change = {},
-            kampusImpian1 = "Universitas Indonesia",
-            onKampus1Change = {},
-            kampusImpian2 = "Universitas Gadjah Mada",
-            onKampus2Change = {},
-            bidangKarier = "Software Engineer",
-            onMapelFavoritChange = {},
-            mapelFavorit = "Matematika & Informatika",
-            onBidangKarierChange = {},
-            skillDimiliki = "Kotlin, Java",
-            onSkillDimilikiChange = {},
-            skillDipelajari = "Jetpack Compose, AI",
-            onSkillDipelajariChange = {},
-            pengalaman = "Ketua OSIS",
-            onPengalamanChange = {},
-            programSekolah = "Olimpiade Komputer",
-            onProgramSekolahChange = {},
-            jurusanList = listOf("Teknik Informatika", "Sistem Informasi", "Kedokteran"),
-            kampusList = listOf("Universitas Indonesia", "Universitas Gadjah Mada", "ITB"),
-            programList = listOf("Olimpiade Komputer", "English Club"),
-            onBackClick = {},
-            onSaveClick = {},
-            onResetDeviceId = {}
-        )
     }
 }

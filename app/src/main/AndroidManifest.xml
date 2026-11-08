@@ -95,6 +95,14 @@
             android:name=".metu.MetuActivity"
             android:exported="false" />
         <activity
+            android:name=".metu.Izinv2"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".metu.Tambahizinv2"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".jurnal.JurnalKelasActivity"
             android:exported="false" />
         <activity
@@ -174,12 +182,13 @@
             android:name=".siswa.Siswa"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+
         <activity
-            android:name=".siswa.EditSiswa"
+            android:name=".siswa.Siswa2"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity
-            android:name=".kampus.DBuniv"
+            android:name=".siswa.EditSiswa"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity

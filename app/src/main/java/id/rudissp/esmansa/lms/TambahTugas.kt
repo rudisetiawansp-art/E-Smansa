@@ -25,6 +25,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,6 +44,9 @@ import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -53,15 +57,20 @@ import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -71,13 +80,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import coil3.compose.SubcomposeAsyncImage
 import com.android.volley.Response
 import com.android.volley.toolbox.StringRequest
 import com.android.volley.toolbox.Volley
@@ -98,7 +111,7 @@ import java.util.Locale
 class TambahTugas : ComponentActivity() {
 
     private lateinit var prefs: SharedPreferences
-    private var selectedFileUri: Uri? = null
+    private val selectedFileUriState = mutableStateOf<Uri?>(null)
     private var cameraImageUri: Uri? = null
     private var cameraFileName: String = ""
     private var namaGuruLogin: String = ""
@@ -109,7 +122,7 @@ class TambahTugas : ComponentActivity() {
     private val filePickerLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             uri?.let {
-                selectedFileUri = it
+                selectedFileUriState.value = it
                 try {
                     contentResolver.takePersistableUriPermission(
                         it,
@@ -121,7 +134,9 @@ class TambahTugas : ComponentActivity() {
 
     private val takePictureLauncher =
         registerForActivityResult(ActivityResultContracts.TakePicture()) { isSuccess ->
-            if (!isSuccess) {
+            if (isSuccess) {
+                selectedFileUriState.value = cameraImageUri
+            } else {
                 cameraImageUri = null
             }
         }
@@ -139,6 +154,7 @@ class TambahTugas : ComponentActivity() {
                 TambahTugasScreen(
                     listKelas = listKelasState,
                     isSaving = isSavingState.value,
+                    selectedFileUri = selectedFileUriState.value,
                     onBackClick = { finish() },
                     onSelectAllKelas = { select ->
                         for (i in listKelasState.indices) {
@@ -161,6 +177,9 @@ class TambahTugas : ComponentActivity() {
                             }
                             .show()
                     },
+                    onRemoveFile = {
+                        selectedFileUriState.value = null
+                    },
                     onSubmit = { mapel, jenis, judul, deskripsi, isOnline, deadlineCal ->
                         validateAndSubmit(mapel, jenis, judul, deskripsi, isOnline, deadlineCal)
                     }
@@ -176,15 +195,13 @@ class TambahTugas : ComponentActivity() {
             val storageDir = getExternalFilesDir(Environment.DIRECTORY_PICTURES)
             val photoFile = File.createTempFile("FOTO_${timeStamp}_", ".jpg", storageDir)
 
-            cameraImageUri = FileProvider.getUriForFile(
+            val uri = FileProvider.getUriForFile(
                 this,
                 "${applicationContext.packageName}.fileprovider",
                 photoFile
             )
-            cameraImageUri?.let {
-                selectedFileUri = it
-                takePictureLauncher.launch(it)
-            }
+            cameraImageUri = uri
+            takePictureLauncher.launch(uri)
         } catch (e: Exception) {
             Toast.makeText(this, "Gagal membuka kamera: ${e.message}", Toast.LENGTH_SHORT).show()
         }
@@ -300,18 +317,19 @@ class TambahTugas : ComponentActivity() {
                 )
             }
 
-            override fun getByteData(): Map<String, DataPart>? {
+            override fun getByteData(): Map<String, DataPart> {
                 val params = HashMap<String, DataPart>()
-                if (selectedFileUri != null) {
+                val fileUri = selectedFileUriState.value
+                if (fileUri != null) {
                     try {
-                        val inputStream: InputStream? = contentResolver.openInputStream(selectedFileUri!!)
+                        val inputStream: InputStream? = contentResolver.openInputStream(fileUri)
                         val fileBytes = inputStream?.readBytes()
                         if (fileBytes != null) {
-                            val fileName = getFileName(selectedFileUri!!)
+                            val fileName = getFileName(fileUri)
                             params["file_lampiran"] = DataPart(
                                 fileName,
                                 fileBytes,
-                                contentResolver.getType(selectedFileUri!!)
+                                contentResolver.getType(fileUri)
                             )
                         }
                     } catch (e: Exception) {
@@ -326,26 +344,7 @@ class TambahTugas : ComponentActivity() {
     }
 
     private fun getFileName(uri: Uri): String {
-        var result: String? = null
-        if (uri.scheme == "content") {
-            val cursor = contentResolver.query(uri, null, null, null, null)
-            cursor?.use {
-                if (it.moveToFirst()) {
-                    val index = it.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (index != -1) {
-                        result = it.getString(index)
-                    }
-                }
-            }
-        }
-        if (result == null) {
-            result = uri.path
-            val cut = result?.lastIndexOf('/') ?: -1
-            if (cut != -1) {
-                result = result?.substring(cut + 1)
-            }
-        }
-        return result ?: "File_Terlampir"
+        return getAttachmentMeta(this, uri).name
     }
 }
 
@@ -355,15 +354,74 @@ data class KelasModel(
     var isSelected: Boolean = false
 )
 
+data class AttachmentMeta(
+    val name: String,
+    val size: Long,
+    val mimeType: String,
+    val isImage: Boolean
+)
+
+fun getAttachmentMeta(context: android.content.Context, uri: Uri): AttachmentMeta {
+    var name = "File_Terlampir"
+    var size = 0L
+    val mimeType = context.contentResolver.getType(uri) ?: ""
+
+    if (uri.scheme == "content") {
+        try {
+            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (nameIndex != -1) {
+                        val retrievedName = cursor.getString(nameIndex)
+                        if (!retrievedName.isNullOrBlank()) {
+                            name = retrievedName
+                        }
+                    }
+                    val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (sizeIndex != -1) {
+                        size = cursor.getLong(sizeIndex)
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+    } else if (uri.scheme == "file") {
+        uri.path?.let { path ->
+            val file = File(path)
+            if (file.exists()) {
+                name = file.name
+                size = file.length()
+            }
+        }
+    }
+
+    val isImage = mimeType.startsWith("image/") ||
+            listOf(".jpg", ".jpeg", ".png", ".webp", ".bmp").any { name.lowercase().endsWith(it) }
+
+    return AttachmentMeta(name, size, mimeType, isImage)
+}
+
+fun formatFileSize(bytes: Long): String {
+    if (bytes <= 0) return "Ukuran tidak diketahui"
+    val kb = bytes / 1024.0
+    val mb = kb / 1024.0
+    return when {
+        mb >= 1.0 -> String.format(Locale.getDefault(), "%.1f MB", mb)
+        kb >= 1.0 -> String.format(Locale.getDefault(), "%.1f KB", kb)
+        else -> "$bytes B"
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TambahTugasScreen(
     listKelas: List<KelasModel>,
     isSaving: Boolean,
+    selectedFileUri: Uri? = null,
     onBackClick: () -> Unit,
     onSelectAllKelas: (Boolean) -> Unit,
     onToggleKelas: (Int) -> Unit,
     onPickFile: () -> Unit,
+    onRemoveFile: () -> Unit = {},
     onSubmit: (
         mapel: String,
         jenis: String,
@@ -434,27 +492,6 @@ fun TambahTugasScreen(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Tutup"
                         )
-                    }
-                },
-                actions = {
-                    Button(
-                        onClick = {
-                            onSubmit(mapelName, jenisName, judulStr, deskripsiStr, isOnline, deadlineCalendar)
-                        },
-                        enabled = !isSaving && mapelName.isNotBlank() && judulStr.isNotBlank() && jenisName.isNotBlank(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary
-                        ),
-                        modifier = Modifier.padding(end = 12.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Check,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = "Simpan", fontWeight = FontWeight.Bold)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -568,36 +605,196 @@ fun TambahTugasScreen(
                 )
 
                 // 5. Attachment Section
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Lampiran File / Foto",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Opsional (PDF atau Gambar)",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                val attachmentMeta = remember(selectedFileUri) {
+                    selectedFileUri?.let { getAttachmentMeta(context, it) }
+                }
 
-                        Button(
-                            onClick = onPickFile,
-                            shape = RoundedCornerShape(12.dp)
+                if (selectedFileUri == null || attachmentMeta == null) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(Icons.Rounded.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Pilih File")
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Lampiran File / Foto",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Opsional (PDF atau Gambar)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            Button(
+                                onClick = onPickFile,
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Rounded.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Pilih File")
+                            }
+                        }
+                    }
+                } else {
+                    ElevatedCard(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.elevatedCardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Lampiran Terpilih",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (attachmentMeta.isImage) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.tertiaryContainer
+                                ) {
+                                    Text(
+                                        text = if (attachmentMeta.isImage) "Foto / Gambar" else "Dokumen",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (attachmentMeta.isImage) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onTertiaryContainer,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (attachmentMeta.isImage) {
+                                    SubcomposeAsyncImage(
+                                        model = selectedFileUri,
+                                        contentDescription = "Preview Gambar",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(72.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                        loading = {
+                                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                                CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                                            }
+                                        },
+                                        error = {
+                                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    Icons.Rounded.Image,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                        }
+                                    )
+                                } else {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier.size(72.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Description,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(36.dp),
+                                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.width(12.dp))
+
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = attachmentMeta.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = formatFileSize(attachmentMeta.size),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (attachmentMeta.mimeType.isNotBlank()) {
+                                        Text(
+                                            text = attachmentMeta.mimeType,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.outline,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedButton(
+                                    onClick = onPickFile,
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.AttachFile,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Ganti File", style = MaterialTheme.typography.labelMedium)
+                                }
+
+                                Spacer(modifier = Modifier.width(8.dp))
+
+                                TextButton(
+                                    onClick = onRemoveFile,
+                                    colors = ButtonDefaults.textButtonColors(
+                                        contentColor = MaterialTheme.colorScheme.error
+                                    ),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Delete,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Hapus", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
                         }
                     }
                 }
